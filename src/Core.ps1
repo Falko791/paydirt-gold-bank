@@ -81,7 +81,8 @@ function Get-Receipts([string]$Profile) { @(Get-Logs $Profile | ForEach-Object {
 function Read-Ledger([string]$Profile) {
     $path = Join-Path $Profile 'goldbank\ledger.json'
     $ledger = [pscustomobject]@{ Path = $path; Price = $script:DefaultPrice; Payouts = 0; TotalOz = 0.0; Paid = @()
-        Since = ''; Plants = @{}; Runs = @{}; Base = $null; Rates = @{} }
+        Since = ''; Plants = @{}; Runs = @{}; Base = $null; Rates = @{}
+        Charged = @{}; Spent = @{}; Owed = [decimal]0 }             # hours already charged, money charged for them, costs waiting for the next gold
     if (Test-Path -LiteralPath $path) {
         try {
             $j = [IO.File]::ReadAllText($path, $script:Utf8) | ConvertFrom-Json
@@ -96,6 +97,11 @@ function Read-Ledger([string]$Profile) {
                 foreach ($q in $j.runs.PSObject.Properties) { $ledger.Runs[$q.Name] = [int]$q.Value }
                 if ($j.base) { $ledger.Base = @{}; foreach ($q in $j.base.PSObject.Properties) { $ledger.Base[$q.Name] = [double]$q.Value } }
                 foreach ($q in $j.rates.PSObject.Properties) { $ledger.Rates[$q.Name] = [int]$q.Value }
+                if ($j.PSObject.Properties['charged']) {
+                    foreach ($q in $j.charged.PSObject.Properties) { $ledger.Charged[$q.Name] = [double]$q.Value }
+                    foreach ($q in $j.spent.PSObject.Properties) { $ledger.Spent[$q.Name] = [decimal]$q.Value }
+                    $ledger.Owed = [decimal]$j.owed
+                }
             }
         } catch { throw 'LEDGER_DAMAGED' }
     }
@@ -116,7 +122,7 @@ function Save-Ledger($Ledger) {
         $plants[$n] = [ordered]@{ oz = [Math]::Round($v.Oz, 4); m3 = [Math]::Round($v.M3, 2); known = [Math]::Round($v.Known, 4); money = $v.Money; seconds = $v.Seconds }
     }
     $json = [ordered]@{ version = 2; price = $Ledger.Price; payouts = $Ledger.Payouts; totalOz = [Math]::Round($Ledger.TotalOz, 4); since = $Ledger.Since
-        plants = $plants; runs = $Ledger.Runs; base = $Ledger.Base; rates = $Ledger.Rates; paid = @($Ledger.Paid) } | ConvertTo-Json -Depth 5
+        plants = $plants; runs = $Ledger.Runs; base = $Ledger.Base; rates = $Ledger.Rates; charged = $Ledger.Charged; spent = $Ledger.Spent; owed = $Ledger.Owed; paid = @($Ledger.Paid) } | ConvertTo-Json -Depth 5
     Write-FileSafely $Ledger.Path $json
 }
 
@@ -188,27 +194,40 @@ function Get-MachineName([string]$Id) {
     (@($Id.Split('_') | Where-Object { $_ } | ForEach-Object { if ($_ -match '\d') { $_.ToUpperInvariant() } else { $_.Substring(0, 1).ToUpperInvariant() + $_.Substring(1) } }) -join ' ')
 }
 
+# What a plant or machine cost so far: hours already charged at the rate of that time, the rest at today's.
+function Get-Cost($Ledger, [string]$Id, [double]$Hours, [int]$Rate) {
+    $before = $(if ($Ledger.Charged.ContainsKey($Id)) { $Ledger.Charged[$Id] } else { 0.0 })
+    $new = [Math]::Round([decimal][Math]::Max(0.0, $Hours - $before) * $Rate, 2)
+    [pscustomobject]@{ New = $new; All = $new + $(if ($Ledger.Spent.ContainsKey($Id)) { $Ledger.Spent[$Id] } else { [decimal]0 }) }
+}
+
 # Everything mined, paid or not, and what running the plants and machines cost at so much an hour.
 function Get-Book([string]$Profile, $Ledger, $Open) {
-    $oz = 0.0; $m3 = 0.0; $known = 0.0; $income = [decimal]0; $cost = [decimal]0
+    $oz = 0.0; $m3 = 0.0; $known = 0.0; $income = [decimal]0; $cost = [decimal]0; $new = [decimal]0
     $rows = New-Object Collections.ArrayList
     $names = @(@($Ledger.Plants.Keys) + @($Open | ForEach-Object { $_.Plant }) | Where-Object { $_ } | Sort-Object -Unique)
     foreach ($n in $names) {
         $v = $(if ($Ledger.Plants.ContainsKey($n)) { $Ledger.Plants[$n].Clone() } else { @{ Oz = 0.0; M3 = 0.0; Known = 0.0; Money = [decimal]0; Seconds = 0.0 } })
         foreach ($r in $Open) { if ($r.Plant -eq $n) { $v.Oz += $r.Oz; $v.Money += Get-Worth $r $Ledger.Price; if ($r.M3 -gt 0) { $v.M3 += $r.M3; $v.Known += $r.Oz } } }
-        $rate = Get-Rate $Ledger $n $true; $c = [Math]::Round([decimal]($v.Seconds / 3600) * $rate, 2)
-        $oz += $v.Oz; $m3 += $v.M3; $known += $v.Known; $income += $v.Money; $cost += $c
-        [void]$rows.Add([pscustomobject]@{ Id = $n; Name = $n; Plant = $true; Hours = $v.Seconds / 3600; AllHours = $v.Seconds / 3600; Oz = $v.Oz; Tonnes = 0.0; Rate = $rate; Cost = $c })
+        $rate = Get-Rate $Ledger $n $true; $c = Get-Cost $Ledger $n ($v.Seconds / 3600) $rate
+        $oz += $v.Oz; $m3 += $v.M3; $known += $v.Known; $income += $v.Money; $cost += $c.All; $new += $c.New
+        [void]$rows.Add([pscustomobject]@{ Id = $n; Name = $n; Plant = $true; Hours = $v.Seconds / 3600; AllHours = $v.Seconds / 3600; Oz = $v.Oz; Tonnes = 0.0; Rate = $rate; Cost = $c.All; New = $c.New })
     }
     $log = Get-Logbook $Profile
     foreach ($id in $log.Keys) {
         $h = $log[$id].Hours - $(if ($Ledger.Base -and $Ledger.Base.ContainsKey($id)) { $Ledger.Base[$id] } else { 0 })
         if ($h -lt 0) { $h = 0 }                                      # the game's logbook was started afresh
-        $rate = Get-Rate $Ledger $id $false; $c = [Math]::Round([decimal]$h * $rate, 2); $cost += $c
-        [void]$rows.Add([pscustomobject]@{ Id = $id; Name = Get-MachineName $id; Plant = $false; Hours = $h; AllHours = $log[$id].Hours; Oz = 0.0; Tonnes = $log[$id].Tonnes; Rate = $rate; Cost = $c })
+        $rate = Get-Rate $Ledger $id $false; $c = Get-Cost $Ledger $id $h $rate; $cost += $c.All; $new += $c.New
+        [void]$rows.Add([pscustomobject]@{ Id = $id; Name = Get-MachineName $id; Plant = $false; Hours = $h; AllHours = $log[$id].Hours; Oz = 0.0; Tonnes = $log[$id].Tonnes; Rate = $rate; Cost = $c.All; New = $c.New })
     }
-    [pscustomobject]@{ Oz = $oz; M3 = $m3; Per100 = $(if ($m3 -gt 0) { $known / $m3 * 100 } else { $null }); Income = $income; Cost = $cost; Profit = $income - $cost; Since = $Ledger.Since
+    [pscustomobject]@{ Oz = $oz; M3 = $m3; Per100 = $(if ($m3 -gt 0) { $known / $m3 * 100 } else { $null }); Income = $income; Cost = $cost; Profit = $income - $cost; Due = $new + $Ledger.Owed; Since = $Ledger.Since
         Rows = @($rows | Sort-Object @{ e = 'Plant'; Descending = $true }, @{ e = 'Hours'; Descending = $true }, @{ e = 'AllHours'; Descending = $true }, Name) }
+}
+
+# Gold less running costs. Costs are taken off the gold only: the account never goes down, what is left waits.
+function Get-Settlement([decimal]$Gold, [decimal]$Due) {
+    $taken = [Math]::Min($Gold, $Due)
+    [pscustomobject]@{ Gold = $Gold; Taken = $taken; Net = $Gold - $taken; Left = $Due - $taken }
 }
 
 # Pays the given receipts: backup, account line, check, ledger. If the ledger cannot be written, the account goes back.
@@ -223,8 +242,11 @@ function Invoke-Payout([string]$Profile, $Receipts, [scriptblock]$GameRunning = 
     $sum = [decimal]0; $oz = 0.0
     foreach ($r in $pay) { $sum += (Get-Worth $r $ledger.Price); $oz += $r.Oz }
 
+    $book = Get-Book $Profile $ledger $pay
+    $deal = Get-Settlement $sum $book.Due
+
     $account = Read-Account $Profile
-    $after = $account.Credits + $sum
+    $after = $account.Credits + $deal.Net
     $backups = Join-Path $Profile 'goldbank\backups'
     [void][IO.Directory]::CreateDirectory($backups)
     $backup = Join-Path $backups ('owned.{0}.toml' -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
@@ -243,10 +265,14 @@ function Invoke-Payout([string]$Profile, $Receipts, [scriptblock]$GameRunning = 
             $e.Oz += $r.Oz; $e.Money += Get-Worth $r $ledger.Price
             if ($r.M3 -gt 0) { $e.M3 += $r.M3; $e.Known += $r.Oz }
         }
+        foreach ($row in $book.Rows) {
+            if ($row.New -gt 0 -or $row.Hours -gt 0) { $ledger.Charged[$row.Id] = [Math]::Round($row.Hours, 6); $ledger.Spent[$row.Id] = $row.Cost }
+        }
+        $ledger.Owed = $deal.Left
         Save-Ledger $ledger
     } catch {
         [IO.File]::Copy($backup, $account.Path, $true)
         throw
     }
-    [pscustomobject]@{ Sum = $sum; Oz = $oz; Before = $account.Credits; After = $after; Backup = $backup; Number = $ledger.Payouts; Count = $pay.Count }
+    [pscustomobject]@{ Sum = $deal.Net; Gold = $sum; Costs = $deal.Taken; Left = $deal.Left; Oz = $oz; Before = $account.Credits; After = $after; Backup = $backup; Number = $ledger.Payouts; Count = $pay.Count }
 }

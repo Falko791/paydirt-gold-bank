@@ -21,7 +21,7 @@ It is optional. The mod works without it, you just count ounces instead of cash.
 
 It needs Windows 10 or 11 and nothing else. Windows may warn you because the file came from the internet. The window is in English or German, following Windows.
 
-An ounce pays $1,000. You can change that in the window, from $50 to $10,000.
+An ounce pays $1,000, less what your machines cost to run. You can change that in the window, from $50 to $10,000.
 
 ## The operations book
 
@@ -31,7 +31,8 @@ An ounce pays $1,000. You can change that in the window, from $50 to $10,000.
 
 - **Machines:** hours and tonnes come from the game's own logbook, so machines from other mods are in it too. The game counts the time you sit in the seat with the engine running.
 - **Wash plants** have no seat. They report their running time themselves, from mod version 9.
-- **Costs** are only worked out, nothing is taken from your account. The hourly rates are a starting guess, change them with the buttons in each row. 0 leaves a machine out.
+- **Costs** come off your gold when you cash in. They never touch the money you already have: if the costs are higher than the gold, you get nothing this time and the rest waits for the next gold.
+- **Hourly rates** are a starting guess, change them with the buttons in each row. A new rate counts for new hours only. 0 leaves a machine out.
 - **It starts counting** the first time you open this version. Earlier hours are shown as the total but cost nothing.
 
 ## What it does to your files
@@ -72,7 +73,7 @@ They run on a made-up profile in the temp folder, never on yours.
 
 ## Kurz auf Deutsch
 
-Die Gold Bank macht aus dem Gold des Paydirt-Mods Geld auf deinem Dirt-Town-Konto. ZIP herunterladen und entpacken, spielen, Matte spülen, **Dirt Town schließen**, dann `Gold Bank.cmd` doppelklicken und auszahlen. Am Ende steht, wie viele Unzen es waren, wie viel m³ Paydirt seit der letzten Waschung durchliefen und der Schnitt je 100 m³. Geändert wird nur die Zeile `credits` in `player\owned.toml`, und vorher wird eine Sicherung angelegt. Im **Betriebsbuch** stehen die gesamte Förderung, die Laufzeit aller Maschinen (auch aus anderen Mods), die Betriebskosten und der Gewinn.
+Die Gold Bank macht aus dem Gold des Paydirt-Mods Geld auf deinem Dirt-Town-Konto. ZIP herunterladen und entpacken, spielen, Matte spülen, **Dirt Town schließen**, dann `Gold Bank.cmd` doppelklicken und auszahlen. Am Ende steht, wie viele Unzen es waren, wie viel m³ Paydirt seit der letzten Waschung durchliefen und der Schnitt je 100 m³. Geändert wird nur die Zeile `credits` in `player\owned.toml`, und vorher wird eine Sicherung angelegt. Im **Betriebsbuch** stehen die gesamte Förderung, die Laufzeit aller Maschinen (auch aus anderen Mods), die Betriebskosten und der Gewinn. Die Maschinenkosten gehen beim Auszahlen vom Gold ab, nie vom Konto.
 
 ---
 

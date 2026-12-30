@@ -62,7 +62,20 @@ try {
     Check 'costs: 100 plant + 600 dozer + 250 Komatsu' ($b.Cost -eq 950)
     Check 'mined includes what is not paid yet; profit is income less costs' ([Math]::Abs($b.Oz - 10.3333) -lt 1e-9 -and $b.Income -eq 10050 -and $b.Profit -eq 9100)
     Check 'plants come first' ($b.Rows[0].Plant)
-    [void](Invoke-Payout $p (Get-Open $p $l) $no)
+    Save-Ledger $l; $was = (Read-Account $p).Credits
+    $x = Invoke-Payout $p (Get-Open $p $l) $no
+    Check 'cash in: 2000 of gold less 950 of costs' ($x.Gold -eq 2000 -and $x.Costs -eq 950 -and $x.Sum -eq 1050 -and (Read-Account $p).Credits - $was -eq 1050)
+    $l = Read-Ledger $p; $b = Get-Book $p $l @()
+    Check 'charged hours are not charged again, the total stays' ($b.Due -eq 0 -and $b.Cost -eq 950)
+    $l.Rates['dozer'] = 10000; $b = Get-Book $p $l @()
+    Check 'a new rate only counts for new hours' ($b.Due -eq 0 -and $b.Cost -eq 950)
+    Hours '3.600000' '1.750000'; Save-Ledger $l
+    [IO.File]::AppendAllText($log, "mod goldwaesche: print: GOLDBANK|2|Nugget 30|0.4000|4.00`n", $Utf8)
+    $was = (Read-Account $p).Credits; $x = Invoke-Payout $p (Get-Open $p (Read-Ledger $p)) $no
+    Check 'costs above the gold: account unchanged, the rest waits' ($x.Sum -eq 0 -and $x.Costs -eq 400 -and $x.Left -eq 600 -and (Read-Account $p).Credits -eq $was)
+    [IO.File]::AppendAllText($log, "mod goldwaesche: print: GOLDBANK|2|Nugget 30|1.0000|4.00`n", $Utf8)
+    $x = Invoke-Payout $p (Get-Open $p (Read-Ledger $p)) $no
+    Check 'and comes off the next gold' ($x.Costs -eq 600 -and $x.Sum -eq 400 -and (Read-Ledger $p).Owed -eq 0)
 
     [IO.File]::WriteAllText($owned, "start = 1`n", $Utf8)
     [IO.File]::AppendAllText($log, "mod goldwaesche: print: GOLDBANK|1|Nugget 30|1.0000`n", $Utf8)

@@ -23,7 +23,7 @@ $T = @{
         gold = 'You washed out'; paydirt = 'Paydirt since the last wash-up'; average = 'Average per 100 m3'; added = 'Added to your account'
         nom3 = 'These receipts do not say how much paydirt was washed. New ones do.'; step1 = 'Rinse the mats'; step2 = 'Shake out the sand'; step3 = 'Fill the jar'; skip = 'Click to skip'; next = 'Click to go on'; per = '{0} oz per 100 m3'
         book = 'Operations book'; back = 'Back'; mined = 'Mined in total'; from = 'from {0} m3, {1} oz per 100 m3'; income = 'Gold sold and waiting'; cost = 'Running costs'; profit = 'Profit'
-        note = 'Since {0}. Costs are worked out here, nothing is taken from your account.'; hname = 'Plant or machine'; hhours = 'Hours'; hrate = 'Per hour'; hcost = 'Cost'
+        note = 'Since {0}. Costs come off your gold when you cash in, never off your account. Now due: {1}.'; costs = 'Running costs'; left = '{0} of costs wait for the next gold.'; split = '{0} ({1} gold less {2} costs)'; hname = 'Plant or machine'; hhours = 'Hours'; hrate = 'Per hour'; hcost = 'Cost'
         allhours = '{0} h total'; moved = '{0} t'; cheaper = '{0}: lower hourly rate'; dearer = '{0}: higher hourly rate'; nomachines = 'Nothing has run yet.'
         other = 'That did not work, nothing was changed: {0}'; close = 'Close'; min = 'Minimize'; less = 'Lower price'; more = 'Higher price' }
     de = @{ sub = "F$([char]0xFC)r den Paydirt-Mod"; account = 'Dein Konto'; price = 'Preis je Unze'; cash = '{0} auszahlen'; none = 'Kein Gold zum Auszahlen'
@@ -36,7 +36,7 @@ $T = @{
         gold = 'Ausgewaschen'; paydirt = 'Paydirt seit letzter Waschung'; average = 'Schnitt je 100 m3'; added = 'Auf dein Konto gebucht'
         nom3 = "Auf diesen Quittungen steht noch keine Menge. Auf neuen schon."; step1 = "Matten sp$([char]0xFC)len"; step2 = 'Sand abtrennen'; step3 = "Glas f$([char]0xFC)llen"; skip = "Klick: $([char]0xDC)berspringen"; next = 'Klick: weiter'; per = '{0} oz je 100 m3'
         book = 'Betriebsbuch'; back = "Zur$([char]0xFC)ck"; mined = "Insgesamt gef$([char]0xF6)rdert"; from = 'aus {0} m3, {1} oz je 100 m3'; income = 'Goldwert'; cost = 'Betriebskosten'; profit = 'Gewinn'
-        note = "Seit {0}. Die Kosten werden nur ausgerechnet, vom Konto geht nichts ab."; hname = 'Anlage oder Maschine'; hhours = 'Stunden'; hrate = 'Je Stunde'; hcost = 'Kosten'
+        note = "Seit {0}. Die Kosten gehen beim Auszahlen vom Gold ab, nie vom Konto. Jetzt offen: {1}."; costs = 'Maschinenkosten'; left = "{0} Kosten warten auf das n$([char]0xE4)chste Gold."; split = '{0} ({1} Gold minus {2} Kosten)'; hname = 'Anlage oder Maschine'; hhours = 'Stunden'; hrate = 'Je Stunde'; hcost = 'Kosten'
         allhours = '{0} h gesamt'; moved = '{0} t'; cheaper = '{0}: Stundensatz senken'; dearer = "{0}: Stundensatz erh$([char]0xF6)hen"; nomachines = 'Noch nichts gelaufen.'
         other = "Das hat nicht geklappt, nichts wurde ge$([char]0xE4)ndert: {0}"; close = "Schlie$([char]0xDF)en"; min = 'Minimieren'; less = 'Preis senken'; more = "Preis erh$([char]0xF6)hen" }
 }[$Lang]
@@ -118,7 +118,7 @@ function Show-Bars([double]$oz) {
     }
 }
 
-function Show-Rows($receipts, $price) {
+function Show-Rows($receipts, $price, [decimal]$costs) {
     $ui.Rows.Children.Clear()
     foreach ($g in ($receipts | Group-Object Plant | Sort-Object { ($_.Group | Measure-Object Oz -Sum).Sum } -Descending | Select-Object -First 5)) {
         $oz = ($g.Group | Measure-Object Oz -Sum).Sum; $sum = [decimal]0; foreach ($r in $g.Group) { $sum += Get-Worth $r $price }
@@ -132,6 +132,12 @@ function Show-Rows($receipts, $price) {
         $y = Get-Yield $g.Group
         if ($null -ne $y.Per100) { $b.Text = "$($b.Text)`n$($y.M3.ToString('N0', $Cult)) m$([char]0xB3), $($T.per -f $y.Per100.ToString('0.0', $Cult))" }
         [void]$s.Children.Add($a); [void]$s.Children.Add($b); [void]$dp.Children.Add($s); [void]$ui.Rows.Children.Add($dp)
+    }
+    if ($costs -gt 0) {
+        $line = New-Object Windows.Shapes.Rectangle; $line.Height = 1; $line.Fill = Brush '#B99A74'; $line.Margin = '0,2,0,4'; [void]$ui.Rows.Children.Add($line)
+        $dp = New-Object Windows.Controls.DockPanel
+        $v = New-Object Windows.Controls.TextBlock; $v.Text = Money (-$costs); $v.FontSize = 22; $v.FontWeight = 'Bold'; $v.Foreground = Brush '#B3331E'; [Windows.Controls.DockPanel]::SetDock($v, 'Right'); [void]$dp.Children.Add($v)
+        $a = New-Object Windows.Controls.TextBlock; $a.Text = $T.costs; $a.FontSize = 20; $a.Foreground = Brush '#2B1A10'; [void]$dp.Children.Add($a); [void]$ui.Rows.Children.Add($dp)
     }
 }
 
@@ -161,7 +167,7 @@ function Show-Book($ledger) {
     $ui.MinedFrom.Text = $(if ($null -ne $book.Per100) { $T.from -f $book.M3.ToString('N0', $Cult), $book.Per100.ToString('N1', $Cult) } else { '' })
     $ui.Income.Text = Money $book.Income; $ui.Cost.Text = Money (-$book.Cost); $ui.Profit.Text = Money $book.Profit
     $ui.Profit.Foreground = Brush $(if ($book.Profit -lt 0) { '#F08A5D' } else { '#F4E6CC' })
-    $ui.Note.Text = $T.note -f $(try { [DateTime]::ParseExact($book.Since, 'yyyy-MM-dd', $Inv).ToString('d', $Cult) } catch { $book.Since })
+    $ui.Note.Text = $T.note -f $(try { [DateTime]::ParseExact($book.Since, 'yyyy-MM-dd', $Inv).ToString('d', $Cult) } catch { $book.Since }), (Money $book.Due)
     if ($look -eq $state.BookLook) { return }
     $state.BookLook = $look
     $ui.BookRows.Children.Clear()
@@ -216,6 +222,7 @@ function Update-Window {
         $ui.Turn.Visibility = $(if ($ui.SceneAt.Visibility -eq 'Visible') { 'Hidden' } else { 'Visible' })
         Show-Book $ledger
         $oz = 0.0; $sum = [decimal]0; foreach ($r in $state.Open) { $oz += $r.Oz; $sum += Get-Worth $r $state.Price }
+        $deal = Get-Settlement $sum (Get-Book $state.Profile $ledger $state.Open).Due
         $ui.Account.Text = Money $credits
         $ui.Account.Foreground = Brush $(if ($credits -lt 0) { '#F08A5D' } else { '#F4E6CC' })
         $ui.Account.FontSize = $(if ($ui.Account.Text.Length -gt 10) { 32 } else { 42 })
@@ -224,13 +231,13 @@ function Update-Window {
         if ($has) { $state.Last = $null }
         $done = $state.Last
         $ui.Stamp.Visibility = $(if ($done) { 'Visible' } else { 'Collapsed' })
-        if ($done) { Show-Rows $state.LastRows $state.LastPrice; $ui.Total.Text = Money $done.Sum; $ui.No.Text = $T.no -f $done.Number }
-        else { Show-Rows $state.Open $state.Price; $ui.Total.Text = Money $sum; $ui.No.Text = $T.no -f ($ledger.Payouts + 1) }
+        if ($done) { Show-Rows $state.LastRows $state.LastPrice $done.Costs; $ui.Total.Text = Money $done.Sum; $ui.No.Text = $T.no -f $done.Number }
+        else { Show-Rows $state.Open $state.Price $deal.Taken; $ui.Total.Text = Money $deal.Net; $ui.No.Text = $T.no -f ($ledger.Payouts + 1) }
         $ui.Empty.Text = $(if ($has -or $done) { '' } else { $T.empty })
         Show-Bars $oz
-        $ui.Cash.Content = $(if ($has) { $T.cash -f (Money $sum) } else { $T.none })
+        $ui.Cash.Content = $(if ($has) { $T.cash -f (Money $deal.Net) } else { $T.none })
         $ui.Cash.IsEnabled = $has -and -not $running
-        if ($running) { Say $T.running '#F5C31C' } elseif ($done) { Say ($T.done -f (Money $done.Sum)) } elseif ($has) { Say $T.ready } else { Say '' }
+        if ($running) { Say $T.running '#F5C31C' } elseif ($done) { Say $(if ($done.Left -gt 0) { $T.left -f (Money $done.Left) } else { $T.done -f (Money $done.Sum) }) } elseif ($has) { Say $T.ready } else { Say '' }
     } catch { $ui.Cash.IsEnabled = $false; Say (Explain $_) '#F08A5D' }
 }
 
@@ -257,7 +264,7 @@ $onFrame = [EventHandler] { $s = $clock.Elapsed.TotalSeconds; $clock.Restart(); 
 function Show-Scene($done, $receipts) {
     $y = Get-Yield $receipts
     $scene.Oz = $y.Oz; $scene.M3 = $y.M3; $scene.Per100 = $(if ($null -ne $y.Per100) { $y.Per100 } else { -1 })
-    $scene.Money = Money $done.Sum; $scene.Hint = $T.skip
+    $scene.Money = $(if ($done.Costs -gt 0) { $T.split -f (Money $done.Sum), (Money $done.Gold), (Money $done.Costs) } else { Money $done.Sum }); $scene.Hint = $T.skip
     $ui.Desk.Visibility = 'Collapsed'; $ui.Turn.Visibility = 'Hidden'; $ui.SceneAt.Visibility = 'Visible'
     $scene.Restart()
     if ($Picture) { return }

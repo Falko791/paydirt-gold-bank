@@ -266,7 +266,7 @@ public class GoldScene : FrameworkElement
     {
         // two neighbouring fill levels, the upper one fading in
         double level = Full * Share * levels; int low = (int)Math.Floor(level); double part = level - low; if (goldIn > 0 && low == 0) { low = 1; part = 0; }
-        dc.DrawRoundedRectangle(Air, null, new Rect(jar.X + 4, jar.Y + 32, jar.Width - 8, jar.Height - 38), 26, 26);
+        dc.PushOpacity(1 - Share); dc.DrawRoundedRectangle(Air, null, new Rect(jar.X + 4, jar.Y + 32, jar.Width - 8, jar.Height - 38), 26, 26); dc.Pop();
         Grains(dc, At.Jar);
         var a = layers["jar" + Math.Min(levels, low).ToString("00")]; dc.DrawImage(a.Image, a.Box);
         if (part > 0.02 && low < levels) { dc.PushOpacity(part); var b = layers["jar" + (low + 1).ToString("00")]; dc.DrawImage(b.Image, b.Box); dc.Pop(); }
