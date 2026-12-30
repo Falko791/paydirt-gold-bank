@@ -172,7 +172,7 @@ function New-Scene {
         if (-not ('GoldScene' -as [type])) {
             Add-Type -Language CSharp -ReferencedAssemblies PresentationFramework, PresentationCore, WindowsBase, System.Xaml -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Scene.cs')))
         }
-        $script:scene = New-Object GoldScene
+        $script:scene = New-Object GoldScene (Join-Path $PSScriptRoot 'art')
         $scene.Width = 1000; $scene.Height = 680; $scene.Culture = $Cult
         $scene.TextOz = $T.gold; $scene.TextM3 = $T.paydirt; $scene.TextPer100 = $T.average; $scene.TextMoney = $T.added; $scene.TextNoM3 = $T.nom3
         $scene.Text1 = $T.step1; $scene.Text2 = $T.step2; $scene.Text3 = $T.step3

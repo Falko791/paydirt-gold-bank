@@ -25,7 +25,7 @@ An ounce pays $1,000. You can change that in the window, from $50 to $10,000.
 
 ## What it does to your files
 
-There is no .exe and no .dll here, only scripts you can read. Everything that touches a file is in [src/Core.ps1](src/Core.ps1). The animation is in [src/Scene.cs](src/Scene.cs), which Windows compiles in your temp folder when the window opens. If that is not allowed on your PC, you only miss the animation.
+There is no .exe and no .dll here, only scripts you can read. Everything that touches a file is in [src/Core.ps1](src/Core.ps1). The animation is in [src/Scene.cs](src/Scene.cs), which Windows compiles in your temp folder when the window opens. If that is not allowed on your PC, you only miss the animation. Its machines are pictures in [src/art](src/art), made in Blender from [art/scene.py](art/scene.py). You do not need Blender to use the Gold Bank.
 
 | | Where, below `%APPDATA%\Dirt Town\<your number>` |
 |---|---|

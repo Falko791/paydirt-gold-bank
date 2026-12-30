@@ -1,10 +1,13 @@
 // The wash-up: the mat is rinsed, the shaker table parts sand from gold, the jar fills, then the result.
-// Only drawing in here: no files, no network. PowerShell compiles this text when the window opens (Add-Type).
+// The machines are pictures in src\art, rendered from art\scene.py. Sand, gold and water are moved and drawn here.
+// It only reads those pictures: no other files, no network. PowerShell compiles this text when the window opens (Add-Type).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 public class GoldScene : FrameworkElement
 {
@@ -16,54 +19,69 @@ public class GoldScene : FrameworkElement
 
     public const double ResultAt = 9.6;
     const double Step = 1.0 / 60;
-    double t; bool told; Random rnd;
-    double due1, due2, due3; int goldOut, goldIn; int goldAll; double sandIn, blackIn;
+    double t, carry; bool told; Random rnd;
+    double due1, due2, due3; int goldOut, goldIn, goldAll; double sandIn, blackIn;
 
-    struct Grain { public int Kind, Stage; public double U, V, X, Y, VX, VY, S, Goal; public Brush B; }
+    enum At { Mat, Catch, Deck, Fall, Chute, Jar }
+    struct Grain { public int Kind; public At Where; public double U, V, X, Y, VX, VY, S, Goal; public Brush B; }
     readonly List<Grain> grains = new List<Grain>();
-    struct Spot { public double X, Y, S; public bool Gold; }
-    readonly List<Spot> mat = new List<Spot>();
-    readonly List<Point> flakes = new List<Point>();
+
+    // ------------------------------------------------------------ pictures and places, from src\art
+    class Layer { public BitmapSource Image; public Rect Box; }
+    readonly Dictionary<string, Layer> layers = new Dictionary<string, Layer>();
+    readonly Dictionary<string, Point[]> marks = new Dictionary<string, Point[]>();
+    readonly int levels;
+    readonly Point A, B, C, D, chute0, chute1, catch0, catch1, launder0, launder1, pan, mouth;
+    readonly Rect jar;
+
+    public GoldScene(string folder)
+    {
+        foreach (var line in File.ReadAllLines(Path.Combine(folder, "marks.txt")))
+        {
+            var w = line.Split(' '); if (w.Length < 3) continue;
+            var n = new double[w.Length - 2]; for (int i = 0; i < n.Length; i++) n[i] = double.Parse(w[i + 2], CultureInfo.InvariantCulture);
+            if (w[0] == "layer")
+            {
+                var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.UriSource = new Uri(Path.Combine(folder, w[1] + ".png")); b.EndInit(); b.Freeze();
+                layers[w[1]] = new Layer { Image = b, Box = new Rect(n[0], n[1], n[2], n[3]) };
+            }
+            else if (n.Length == 1) levels = (int)n[0];
+            else { var p = new Point[n.Length / 2]; for (int i = 0; i < p.Length; i++) p[i] = new Point(n[2 * i], n[2 * i + 1]); marks[w[1]] = p; }
+        }
+        var d = marks["deck"]; A = d[0]; B = d[1]; C = d[2]; D = d[3];
+        chute0 = marks["chute"][0]; chute1 = marks["chute"][1]; catch0 = marks["catch"][0]; catch1 = marks["catch"][1];
+        launder0 = marks["launder"][0]; launder1 = marks["launder"][1]; pan = marks["pan"][0]; mouth = marks["jarTop"][0]; jar = layers["jar00"].Box;
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
+    }
 
     static Brush Br(string hex) { var b = (Brush)new BrushConverter().ConvertFromString(hex); b.Freeze(); return b; }
     static Pen P(Brush b, double w) { var p = new Pen(b, w); p.LineJoin = PenLineJoin.Round; p.StartLineCap = p.EndLineCap = PenLineCap.Round; p.Freeze(); return p; }
     static readonly Brush Bark = Br("#2B1A10"), Night = Br("#120A05"), Soil = Br("#4A3120"), Soil2 = Br("#8A6748"), Dust = Br("#B99A74"), Cream = Br("#F4E6CC"), Yellow = Br("#F5C31C"),
-        Amber = Br("#E0A414"), Shine = Br("#FFE07A"), MatClean = Br("#4E8A45"), MatRib = Br("#3A6B34"), Mud = Br("#7A5534"), MudDark = Br("#5E3F26"),
-        Deck = Br("#3F7FA8"), DeckEdge = Br("#2C5F84"), Riffle = Br("#2A587A"), Water = Br("#A9D6EA"), Film = Br("#30D8F0FF"), Steel = Br("#8C8F92"),
-        Sand1 = Br("#C9A26B"), Sand2 = Br("#A97B4A"), Sand3 = Br("#DDBE8C"), Black = Br("#17110D"), Glass = Br("#24DDF3FA"), Glint = Br("#70FFFFFF");
-    static readonly Pen Line4 = P(Night, 4), Line3 = P(Night, 3), RibPen = P(MatRib, 3), RifflePen = P(Riffle, 3), WaterPen = P(Water, 2), GlassPen = P(Cream, 4), LegPen = P(Night, 12), LegIn = P(Steel, 6), PipePen = P(Night, 14), PipeIn = P(Steel, 8);
+        Shade = Br("#70100804"), Air = Br("#22DCEFF5"), Mud = Br("#7A5230"), Black = Br("#14100E");
+    static readonly Brush[] Sands = { Br("#D2A768"), Br("#B98A4F"), Br("#E2C48F"), Br("#9C7040") }, Golds = { Br("#FFC21E"), Br("#FFD75A"), Br("#F2A80C"), Br("#FFEFA6") };
+    static readonly Pen Glint = P(Br("#80FFFFFF"), 3.5), Spray = P(Br("#CFEFFF"), 1.8), Film = P(Br("#26E6FAFF"), 7), Film2 = P(Br("#50F4FDFF"), 1.6);
     static readonly Typeface Face = new Typeface(new FontFamily("Bahnschrift, Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
     static readonly Typeface Light = new Typeface(new FontFamily("Bahnschrift, Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
-    // The table's deck, seen from the front: back left, back right, front right, front left
-    static readonly Point A = new Point(296, 350), B = new Point(690, 326), C = new Point(724, 464), D = new Point(264, 494);
-    double shake;
-    Point On(double u, double v)
+    double shake;                                 // the deck's stroke, along its length
+    Point On(double u, double v)                  // u along the deck, v from its back to its front edge
     {
-        double x = (A.X + (B.X - A.X) * u) * (1 - v) + (D.X + (C.X - D.X) * u) * v;
-        double y = (A.Y + (B.Y - A.Y) * u) * (1 - v) + (D.Y + (C.Y - D.Y) * u) * v;
-        return new Point(x + shake, y);
+        return new Point(A.X + (B.X - A.X) * u + (D.X - A.X) * v + shake, A.Y + (B.Y - A.Y) * u + (D.Y - A.Y) * v + shake * (B.Y - A.Y) / (B.X - A.X));
     }
+    static Point Mix(Point a, Point b, double k) { return new Point(a.X + (b.X - a.X) * k, a.Y + (b.Y - a.Y) * k); }
     static double Ease(double x) { x = Math.Max(0, Math.Min(1, x)); return x * x * (3 - 2 * x); }
     double R(double a, double b) { return a + (b - a) * rnd.NextDouble(); }
 
     public void Restart()
     {
-        t = 0; told = false; rnd = new Random(11); grains.Clear(); mat.Clear(); flakes.Clear();
+        t = carry = 0; told = false; rnd = new Random(11); grains.Clear();
         due1 = due2 = due3 = 0; goldOut = goldIn = 0; sandIn = blackIn = 0;
-        goldAll = 90 + (int)Math.Min(230, Oz * 2.3);
-        int specks = 30 + (int)Math.Min(110, Oz * 1.2);
-        for (int i = 0; i < 230; i++) mat.Add(new Spot { X = R(6, 170), Y = R(4, 126), S = R(5, 13), Gold = false });
-        for (int i = 0; i < specks; i++) mat.Add(new Spot { X = R(8, 172), Y = R(6, 124), S = R(2.5, 5), Gold = true });
-        for (int i = 0; i < 260; i++) flakes.Add(new Point(rnd.NextDouble(), rnd.NextDouble()));
+        goldAll = 110 + (int)Math.Min(260, Oz * 2.6);
         InvalidateVisual();
     }
-
     public bool AtResult { get { return t >= ResultAt; } }
-    public void SkipToResult() { goldIn = goldAll; grains.Clear(); t = Math.Max(t, ResultAt + 0.7); Tell(); InvalidateVisual(); }
+    public void SkipToResult() { goldIn = goldAll; grains.Clear(); t = Math.Max(t, ResultAt + 0.95); Tell(); InvalidateVisual(); }
     void Tell() { if (!told && t >= ResultAt) { told = true; if (Finished != null) Finished(this, EventArgs.Empty); } }
-
-    double carry;
     public void Advance(double seconds)
     {
         carry += Math.Min(seconds, 0.1);
@@ -71,79 +89,88 @@ public class GoldScene : FrameworkElement
         Tell(); InvalidateVisual();
     }
 
+    double Wash { get { return Ease((t - 0.7) / 2.7); } }
+    double Share { get { return goldAll == 0 ? 0 : Math.Min(1.0, (double)goldIn / goldAll); } }
+    double Full { get { return 0.14 + 0.86 * Math.Min(1, Math.Sqrt(Oz / 150)); } }       // a full Bonanza mat fills it well
+
     void Tick()
     {
         t += Step;
-        if (t > ResultAt + 1) return;
-        bool runs = t > 0.6 && t < 9.2;
-        shake = runs ? Math.Sin(t * 2 * Math.PI * 6) * 3.2 : 0;
-        // feed: rinsed off the mat between 0.8 and 3.4 s, over the head box onto the deck between 1.5 and 6 s
-        if (t > 0.8 && t < 3.4) { due1 += 150 * Step; while (due1 >= 1) { due1--; Rinse(); } }
-        if (t > 1.5 && t < 6.2)
+        if (t > ResultAt + 1.2) return;
+        shake = t > 0.5 && t < 9.2 ? Math.Sin(t * 2 * Math.PI * 5.5) * 2.6 : 0;
+        // rinsed off the mat, then down the launder and onto the deck
+        if (t > 0.7 && t < 3.4) { due1 += 170 * Step; while (due1 >= 1) { due1--; Rinse(); } }
+        if (t > 1.3 && t < 6.0)
         {
-            due2 += 210 * Step; while (due2 >= 1) { due2--; Feed(rnd.NextDouble() < 0.2 ? 1 : 0); }
-            due3 += goldAll / 4.7 * Step; while (due3 >= 1 && goldOut < goldAll) { due3--; goldOut++; Feed(2); }
+            due2 += 230 * Step; while (due2 >= 1) { due2--; Feed(rnd.NextDouble() < 0.2 ? 1 : 0); }
+            due3 += goldAll / 4.5 * Step; while (due3 >= 1 && goldOut < goldAll) { due3--; goldOut++; Feed(2); }
         }
         for (int i = grains.Count - 1; i >= 0; i--)
         {
-            var g = grains[i]; bool gone = false;
-            if (g.Stage == 0)                         // falling from the mat into the head box
+            var g = grains[i]; bool gone = false; Point p;
+            switch (g.Where)
             {
-                g.VY += 900 * Step; g.X += g.VX * Step; g.Y += g.VY * Step; gone = g.Y > 372;
-            }
-            else if (g.Stage == 1)                    // on the deck
-            {
-                double j = 0.018;
-                if (g.Kind == 0) { g.U += R(0.03, 0.17) * Step * 1.3; g.V += g.Goal * Step; }
-                else { g.U += (g.Kind == 2 ? 0.33 : 0.29) * Step * R(0.5, 1.5); g.V += (g.Goal - g.V) * 1.5 * Step; }
-                g.U += R(-j, j) * 0.12; g.V += R(-j, j) * 0.16;
-                if (g.V < 0.03) g.V = 0.03;
-                var p = On(g.U, g.V); g.X = p.X; g.Y = p.Y;
-                if (g.V >= 1) { g.Stage = 2; g.VX = R(-8, 14); g.VY = 40; }
-                else if (g.U >= 1) { g.Stage = g.Kind == 2 ? 3 : 2; g.VX = g.Kind == 2 ? 120 : R(64, 84); g.VY = 20; }
-            }
-            else if (g.Stage == 2)                    // off the deck into the tailings box or the black-sand pan
-            {
-                g.VY += 900 * Step; g.X += g.VX * Step; g.Y += g.VY * Step;
-                if (g.Y > 556) { gone = true; if (g.Kind == 0) sandIn++; else blackIn++; }
-            }
-            else                                      // down the chute into the jar
-            {
-                if (g.X < 806) { g.X += 150 * Step; g.Y = 340 + (g.X - 690) * 0.17 + g.Goal * 20; }
-                else { g.VY += 900 * Step; g.X += 60 * Step; g.Y += g.VY * Step; if (g.Y > JarTop(Share) - 4) { gone = true; goldIn++; } }
+                case At.Mat: g.VY += 800 * Step; g.X += g.VX * Step; g.Y += g.VY * Step; gone = g.Y > g.Goal; break;
+                case At.Catch:
+                    g.U += Step / 0.45; p = Mix(catch0, catch1, g.U); g.X = p.X; g.Y = p.Y + g.V;
+                    if (g.U >= 1) { g.Where = At.Deck; g.U = R(0.03, 0.08); g.V = R(0.14, 0.27); }
+                    break;
+                case At.Deck:
+                    if (g.Kind == 0) { g.U += R(0.05, 0.23) * Step; g.V += g.Goal * Step; }
+                    else { g.U += (g.Kind == 2 ? 0.34 : 0.30) * Step * R(0.5, 1.5); g.V += (g.Goal - g.V) * 1.4 * Step; }
+                    g.U += R(-0.0025, 0.0025); g.V = Math.Max(0.04, g.V + R(-0.003, 0.003));
+                    p = On(g.U, g.V); g.X = p.X; g.Y = p.Y;
+                    if (g.V >= 1) { g.Where = At.Fall; g.VX = R(-6, 14); g.VY = 30; }
+                    else if (g.U >= 1) { if (g.Kind == 2) { g.Where = At.Chute; g.U = 0; g.V = R(-4, 4); } else { g.Where = At.Fall; g.VX = R(75, 105); g.VY = -10; } }
+                    break;
+                case At.Fall:                     // into the launder in front or the pan for the black sand
+                    g.VY += 900 * Step; g.X += g.VX * Step; g.Y += g.VY * Step;
+                    double floor = g.Kind == 0 && g.X < pan.X - 30 ? Mix(launder0, launder1, (g.X - launder0.X) / (launder1.X - launder0.X)).Y + 6 : pan.Y;
+                    if (g.Y > floor) { gone = true; if (g.Kind == 0) sandIn++; else blackIn++; }
+                    break;
+                case At.Chute:
+                    g.U += Step / 0.55; p = Mix(chute0, chute1, g.U); g.X = p.X; g.Y = p.Y + g.V;
+                    if (g.U >= 1) { g.Where = At.Jar; g.VX = R(42, 62); g.VY = 20; }
+                    break;
+                default:
+                    g.VY += 900 * Step; g.X += g.VX * Step; g.Y += g.VY * Step;
+                    if (g.Y > JarSurface) { gone = true; goldIn++; }
+                    break;
             }
             if (gone) grains.RemoveAt(i); else grains[i] = g;
         }
         if (t > 9.3) goldIn = goldAll;
     }
+    double JarSurface { get { return Mix(marks["jarFloor"][0], marks["jarFull"][0], Full * Share).Y - 14; } }
+    Point OnMat(double x, double z) { var m = marks["mat"]; return Mix(Mix(m[0], m[1], x), Mix(m[3], m[2], x), z); }
     void Rinse()
     {
-        bool gold = rnd.NextDouble() < 0.25;
-        grains.Add(new Grain { Kind = gold ? 2 : 0, Stage = 0, X = R(66, 226), Y = MatY + Wash * MatH, VX = R(-10, 22), VY = R(0, 60), S = R(2.5, 5), B = gold ? Yellow : (rnd.Next(2) == 0 ? Mud : Water) });
+        double x = R(0.03, 0.97); var p = OnMat(x, Math.Min(1, Wash + 0.05)); int kind = rnd.NextDouble() < 0.22 ? 2 : 0;
+        grains.Add(new Grain { Kind = kind, Where = At.Mat, X = p.X, Y = p.Y, VX = R(-14, 14), VY = R(0, 50), S = R(2, 4.2), Goal = OnMat(x, 1).Y + 12, B = kind == 2 ? Golds[rnd.Next(4)] : Mud });
     }
     void Feed(int kind)
     {
-        Brush b = kind == 2 ? (rnd.Next(4) == 0 ? Shine : Yellow) : kind == 1 ? Black : new[] { Sand1, Sand2, Sand3 }[rnd.Next(3)];
-        grains.Add(new Grain { Kind = kind, Stage = 1, U = R(0.0, 0.06), V = R(0.14, 0.34), S = kind == 0 ? R(3, 5.5) : kind == 1 ? R(2.5, 4) : R(3, 5), B = b,
-            Goal = kind == 0 ? R(0.16, 0.55) : kind == 1 ? R(0.42, 0.6) : R(0.05, 0.2) });
+        grains.Add(new Grain { Kind = kind, Where = At.Catch, U = 0, V = R(-4, 4), S = kind == 0 ? R(2.2, 4.4) : kind == 1 ? R(1.8, 3.2) : R(2.4, 4.4),
+            B = kind == 2 ? Golds[rnd.Next(4)] : kind == 1 ? Black : Sands[rnd.Next(4)], Goal = kind == 0 ? R(0.17, 0.55) : kind == 1 ? R(0.42, 0.62) : R(0.06, 0.17) });
     }
 
-    const double MatX = 58, MatY = 226, MatH = 132;
-    double Wash { get { return Ease((t - 0.8) / 2.6); } }
-    double Share { get { return goldAll == 0 ? 0 : Math.Min(1.0, (double)goldIn / goldAll); } }
-    double Full { get { return 0.16 + 0.76 * Math.Min(1, Math.Sqrt(Oz / 150)); } }          // a full Bonanza mat fills it well
-    const double JX = 800, JY = 392, JW = 122, JH = 196;
-    double JarTop(double share) { return JY + JH - 8 - (JH - 34) * Full * share; }
-
+    // ------------------------------------------------------------ drawing
+    void Show(DrawingContext dc, string name) { var l = layers[name]; dc.DrawImage(l.Image, l.Box); }
     static void Poly(DrawingContext dc, Brush b, Pen p, params Point[] pts)
     {
         var g = new StreamGeometry(); using (var c = g.Open()) { c.BeginFigure(pts[0], true, true); c.PolyLineTo(pts, true, true); } g.Freeze(); dc.DrawGeometry(b, p, g);
     }
+    static Geometry Area(params Point[] pts) { var g = new StreamGeometry(); using (var c = g.Open()) { c.BeginFigure(pts[0], true, true); c.PolyLineTo(pts, true, true); } g.Freeze(); return g; }
     void Write(DrawingContext dc, string s, double x, double y, double size, Brush b, Typeface f, bool centre = false, double wide = 0)
     {
         var ft = new FormattedText(s, Culture, FlowDirection.LeftToRight, f, size, b, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         if (wide > 0 && ft.Width > wide) ft.SetFontSize(size * wide / ft.Width);
         dc.DrawText(ft, new Point(centre ? x - ft.Width / 2 : x, y));
+    }
+    void Grains(DrawingContext dc, params At[] where)
+    {
+        foreach (var g in grains) if (g.Where == At.Deck && Array.IndexOf(where, At.Deck) >= 0) dc.DrawRectangle(Shade, null, new Rect(g.X - g.S / 2 + 1.2, g.Y - g.S / 2 + 1.6, g.S + 0.6, g.S * 0.9));
+        foreach (var g in grains) if (Array.IndexOf(where, g.Where) >= 0) dc.DrawRectangle(g.B, null, new Rect(g.X - g.S / 2, g.Y - g.S / 2, g.S, g.S * 0.85));
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -151,17 +178,15 @@ public class GoldScene : FrameworkElement
         if (rnd == null) return;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, ActualWidth, ActualHeight));
         double end = Ease((t - 9.1) / 0.6);
-        if (end < 1)
-        {
-            dc.PushOpacity(1 - end);
-            DrawMat(dc); DrawTable(dc);
-            dc.Pop();
-        }
-        dc.PushTransform(new TranslateTransform(-660 * end, -92 * end));
-        dc.PushTransform(new ScaleTransform(1 + 0.42 * end, 1 + 0.42 * end, JX + JW / 2, JY + JH / 2));
+        if (end < 1) { dc.PushOpacity(1 - end); DrawRoom(dc); dc.Pop(); }
+        double show = Ease((t - ResultAt) / 0.5);
+
+        // the jar walks to the left and grows
+        double size = 1 + 0.95 * end; var from = new Point(jar.X + jar.Width / 2, jar.Y + jar.Height / 2);
+        dc.PushTransform(new TranslateTransform((198 - from.X) * end, (404 - from.Y) * end)); dc.PushTransform(new ScaleTransform(size, size, from.X, from.Y));
         DrawJar(dc);
         dc.Pop(); dc.Pop();
-        double show = Ease((t - ResultAt) / 0.5);
+
         if (show > 0)
         {
             double n = Ease((t - ResultAt) / 0.9);
@@ -183,86 +208,74 @@ public class GoldScene : FrameworkElement
         }
         else if (t < 9.1)
         {
-            // which step is running, in the free corner
             int k = t < 2.6 ? 0 : t < 6.2 ? 1 : 2; string[] steps = { Text1, Text2, Text3 };
-            for (int i = 0; i < 3; i++) Write(dc, steps[i], 612, 124 + i * 40, 28, i == k ? Yellow : Soil2, Face, false, 250);
+            for (int i = 0; i < 3; i++) Write(dc, steps[i], 612, 108 + i * 37, 27, i == k ? Yellow : Soil2, Face, false, 250);
         }
-        Write(dc, Hint, show > 0 ? 372 : 60, 584, 17, Dust, Light, false, 190);
+        Write(dc, Hint, show > 0 ? 372 : 60, 588, 17, Dust, Light, false, 190);
     }
 
-    void DrawMat(DrawingContext dc)
+    void DrawRoom(DrawingContext dc)
     {
-        // hung from a rail, the spray bar runs down it; clean above the bar, still loaded below
-        double y = MatY + Wash * MatH;
-        dc.DrawLine(PipePen, new Point(44, MatY - 8), new Point(248, MatY - 8)); dc.DrawLine(PipeIn, new Point(44, MatY - 8), new Point(248, MatY - 8));
-        var r = new Rect(MatX, MatY, 180, MatH);
-        dc.DrawRectangle(MatClean, Line4, r);
-        for (double k = 10; k < MatH - 4; k += 11) dc.DrawLine(RibPen, new Point(MatX + 5, MatY + k), new Point(MatX + 175, MatY + k));
-        dc.PushClip(new RectangleGeometry(new Rect(MatX, y, 180, Math.Max(0, MatY + MatH - y))));
-        foreach (var s in mat) if (!s.Gold) dc.DrawEllipse(((int)(s.S * 10)) % 2 == 0 ? Mud : MudDark, null, new Point(MatX + 2 + s.X, MatY + s.Y), s.S, s.S * 0.6);
-        foreach (var s in mat) if (s.Gold) dc.DrawRectangle(Yellow, null, new Rect(MatX + s.X, MatY + s.Y, s.S, s.S * 0.8));
-        dc.Pop();
-        if (t > 0.5 && t < 3.6)
+        bool runs = t > 0.5 && t < 9.2;
+        Show(dc, "base");
+
+        // the mat: clean above the spray bar, still loaded below it
+        double w = Wash; Show(dc, "matclean");
+        if (w < 1)
         {
-            for (int i = 0; i < 15; i++)
-            {
-                double x = 64 + i * 12, o = (t * 5 + i * 0.37) % 1;
-                dc.DrawLine(WaterPen, new Point(x, y + o * 14), new Point(x, y + 9 + o * 14));
-            }
-            dc.DrawLine(PipePen, new Point(40, y - 4), new Point(254, y - 4)); dc.DrawLine(PipeIn, new Point(40, y - 4), new Point(254, y - 4));
+            dc.PushClip(Area(OnMat(-0.1, w), OnMat(1.1, w), OnMat(1.1, 1.2), OnMat(-0.1, 1.2))); Show(dc, "matfull"); dc.Pop();
         }
-        // head box below, its lip over the table
-        foreach (var g in grains) if (g.Stage == 0) dc.DrawRectangle(g.B, null, new Rect(g.X, g.Y, g.S, g.S));
-        Poly(dc, Soil, Line4, new Point(44, 366), new Point(254, 366), new Point(254, 398), new Point(60, 398));
-    }
+        Grains(dc, At.Mat);
+        Point top = OnMat(0, 0), now = OnMat(0, w * 0.96);
+        if (runs && t < 3.7)
+            for (int i = 0; i < 22; i++)
+            {
+                var p = OnMat(0.03 + i * 0.0447, w * 0.96); double o = (t * 5 + i * 0.37) % 1;
+                dc.DrawLine(Spray, new Point(p.X, p.Y + 2 + o * 13), new Point(p.X, p.Y + 10 + o * 13));
+            }
+        dc.PushTransform(new TranslateTransform(now.X - top.X, now.Y - top.Y)); Show(dc, "bar"); dc.Pop();
 
-    void DrawTable(DrawingContext dc)
-    {
-        foreach (var x in new[] { 316.0, 664.0 }) { dc.DrawLine(LegPen, new Point(x, 440), new Point(x, 588)); dc.DrawLine(LegIn, new Point(x, 440), new Point(x, 588)); }
-        Point a = On(0, 0), b = On(1, 0), c = On(1, 1), d = On(0, 1);
-        Poly(dc, DeckEdge, Line4, d, c, new Point(c.X, c.Y + 16), new Point(d.X, d.Y + 16));
-        Poly(dc, Deck, Line4, a, b, c, d);
-        for (int i = 0; i < 9; i++) { double v = 0.14 + i * 0.085; dc.DrawLine(RifflePen, On(0.02, v), On(0.94 - i * 0.075, v)); }
-        if (t > 0.6 && t < 9.2)
-            for (int i = 0; i < 7; i++) { double v = (t * 0.5 + i / 7.0) % 1; dc.DrawLine(P(Film, 9), On(0.05 + v * 0.05, v * 0.93 + 0.03), On(0.97, v * 0.93 + 0.03)); }
-        // lip from the head box onto the deck's left edge
-        Poly(dc, Steel, Line3, new Point(252, 372), new Point(304, 382), new Point(300, 402), new Point(252, 396));
-        // chute to the jar
-        Poly(dc, Steel, Line3, new Point(686, 332), new Point(808, 353), new Point(812, 368), new Point(692, 357));
-        foreach (var g in grains) if (g.Stage != 0) dc.DrawRectangle(g.B, null, new Rect(g.X - g.S / 2, g.Y - g.S / 2, g.S, g.S * 0.85));
-        // tailings box in front, black-sand pan at the right
-        double h = 26 * Math.Min(1, sandIn / 620);
-        Poly(dc, Sand2, null, new Point(268, 578), new Point(268, 566 - h * 0.6), new Point(420, 566 - h), new Point(560, 566 - h * 0.8), new Point(700, 566 - h * 0.3), new Point(700, 578));
-        Poly(dc, Soil, Line4, new Point(254, 560), new Point(714, 560), new Point(704, 594), new Point(264, 594));
-        double k = 14 * Math.Min(1, blackIn / 170);
-        Poly(dc, Black, null, new Point(732, 572), new Point(738, 568 - k), new Point(774, 568 - k), new Point(782, 572));
-        Poly(dc, Steel, Line4, new Point(724, 564), new Point(788, 564), new Point(778, 594), new Point(734, 594));
+        Show(dc, "launder");
+        // heaps rise behind the launder's front wall and in the pan
+        double h = Math.Min(1, sandIn / 760), k = Math.Min(1, blackIn / 170);
+        if (h > 0) { dc.PushClip(Area(new Point(launder0.X - 20, 400), new Point(launder1.X + 20, 400), new Point(launder1.X + 20, launder1.Y + 28), new Point(launder0.X - 20, launder0.Y + 34))); dc.PushTransform(new TranslateTransform(0, 30 * (1 - h))); dc.PushOpacity(Math.Min(1, h * 6)); Show(dc, "sandheap"); dc.Pop(); dc.Pop(); dc.Pop(); }
+        if (k > 0) { dc.PushTransform(new ScaleTransform(0.35 + 0.65 * k, 0.35 + 0.65 * k, pan.X, pan.Y + 2)); Show(dc, "blackheap"); dc.Pop(); }
+
+        // the deck, water running down it
+        dc.PushTransform(new TranslateTransform(shake, shake * (B.Y - A.Y) / (B.X - A.X))); Show(dc, "deck"); dc.Pop();
+        if (runs)
+        {
+            foreach (var n in marks["nozzles"])
+                for (int i = 0; i < 2; i++) { double o = (t * 4 + n.X * 0.13 + i * 0.5) % 1; dc.DrawLine(Spray, new Point(n.X + 1, n.Y + 1 + o * 16), new Point(n.X + 1, n.Y + 7 + o * 16)); }
+            dc.PushClip(Area(On(0.005, 0.03), On(0.995, 0.03), On(0.995, 0.99), On(0.005, 0.99)));
+            for (int i = 0; i < 8; i++)
+            {
+                double v = (t * 0.45 + i / 8.0) % 1, bend = Math.Sin(t * 2 + i) * 0.012;
+                var line = new StreamGeometry();
+                using (var c = line.Open()) { c.BeginFigure(On(0.02, v), false, false); for (int j = 1; j <= 8; j++) c.LineTo(On(0.02 + j * 0.12, v + bend * Math.Sin(j * 1.7 + i)), true, true); }
+                line.Freeze(); dc.DrawGeometry(null, i % 2 == 0 ? Film : Film2, line);
+            }
+            dc.Pop();
+        }
+        Show(dc, "catch"); Show(dc, "chute");
+        Grains(dc, At.Catch, At.Deck, At.Fall, At.Chute);
+        Show(dc, "front");
     }
 
     void DrawJar(DrawingContext dc)
     {
-        var body = new RectangleGeometry(new Rect(JX, JY, JW, JH), 20, 20);
-        dc.DrawGeometry(Glass, null, body);
-        double top = JarTop(Share), low = JY + JH - 5;
-        if (goldIn > 0)
-        {
-            dc.PushClip(new RectangleGeometry(new Rect(JX + 5, JY + 5, JW - 10, JH - 10), 16, 16));
-            Poly(dc, Amber, null, new Point(JX, low), new Point(JX, top + 7), new Point(JX + 30, top + 1), new Point(JX + 66, top - 5), new Point(JX + 96, top + 2), new Point(JX + JW, top + 8), new Point(JX + JW, low));
-            foreach (var f in flakes)
-            {
-                double x = JX + 6 + f.X * (JW - 16), y = top + 6 + f.Y * (JH - 20); if (y > low) continue;
-                dc.DrawRectangle(((int)(f.X * 100)) % 3 == 0 ? Shine : Yellow, null, new Rect(x, y, 6, 4));
-            }
-            dc.Pop();
-        }
-        dc.DrawRoundedRectangle(null, GlassPen, new Rect(JX, JY, JW, JH), 20, 20);
-        dc.DrawRoundedRectangle(null, GlassPen, new Rect(JX + 10, JY - 14, JW - 20, 14), 5, 5);
-        dc.DrawRoundedRectangle(Glint, null, new Rect(JX + 13, JY + 18, 7, 70), 3, 3);
-        // paper label with the running count
-        dc.PushTransform(new RotateTransform(-2, JX + JW / 2, JY + 128));
-        dc.DrawRectangle(Cream, Line3, new Rect(JX + 14, JY + 104, JW - 28, 46));
-        Write(dc, (Oz * Share).ToString("N1", Culture), JX + JW / 2, JY + 104, 27, Bark, Face, true, JW - 36);
-        Write(dc, "oz", JX + JW / 2, JY + 130, 14, Bark, Light, true);
+        // two neighbouring fill levels, the upper one fading in
+        double level = Full * Share * levels; int low = (int)Math.Floor(level); double part = level - low; if (goldIn > 0 && low == 0) { low = 1; part = 0; }
+        dc.DrawRoundedRectangle(Air, null, new Rect(jar.X + 4, jar.Y + 32, jar.Width - 8, jar.Height - 38), 26, 26);
+        Grains(dc, At.Jar);
+        var a = layers["jar" + Math.Min(levels, low).ToString("00")]; dc.DrawImage(a.Image, a.Box);
+        if (part > 0.02 && low < levels) { dc.PushOpacity(part); var b = layers["jar" + (low + 1).ToString("00")]; dc.DrawImage(b.Image, b.Box); dc.Pop(); }
+        dc.DrawLine(Glint, new Point(jar.X + 14, jar.Y + 66), new Point(jar.X + 14, jar.Y + 120)); dc.DrawLine(Glint, new Point(jar.X + 14, jar.Y + 130), new Point(jar.X + 14, jar.Y + 134));
+        double x = jar.X + jar.Width / 2, y = jar.Y + jar.Height * 0.60;
+        dc.PushTransform(new RotateTransform(-3, x, y + 18));
+        dc.DrawRectangle(Shade, null, new Rect(x - 34, y + 2, 72, 37)); dc.DrawRectangle(Cream, P(Night, 1.8), new Rect(x - 36, y, 72, 36));
+        Write(dc, (Oz * Share).ToString("N1", Culture), x, y, 21, Bark, Face, true, 62);
+        Write(dc, "oz", x, y + 20, 11, Bark, Light, true);
         dc.Pop();
     }
 }
