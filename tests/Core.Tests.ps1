@@ -1,0 +1,54 @@
+# Tests for src\Core.ps1 on a made-up profile in the temp folder. Your real profile is never touched.
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\Core.Tests.ps1
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\src\Core.ps1')
+$script:bad = 0
+function Check($what, [bool]$ok) { if ($ok) { "  ok    $what" } else { $script:bad++; "  FAIL  $what" } }
+function Fails([scriptblock]$b) { try { & $b | Out-Null; '' } catch { $_.Exception.Message } }
+$no = { $false }; $yes = { $true }
+
+$root = Join-Path ([IO.Path]::GetTempPath()) ('goldbank-test-' + [guid]::NewGuid().ToString('N'))
+$p = Join-Path $root '1000'
+foreach ($d in 'player', 'log') { [void](New-Item -ItemType Directory -Force (Join-Path $p $d)) }
+$owned = Join-Path $p 'player\owned.toml'
+$start = "# What the player owns, gr" + [char]0xFC + "n`nstart = 1`nclasses = [`"dozer`"]`ncredits = -1234.50`n"
+[IO.File]::WriteAllText($owned, $start, $Utf8)
+$log = Join-Path $p 'log\run.20270101-120000.1.log'
+[IO.File]::WriteAllLines($log, [string[]]@(
+    'Dirt Town', 'mod goldwaesche: print: GOLDBANK|1|Nugget 30|4.0000', 'mod goldwaesche: print: GOLDBANK|1|Nugget 30|4.0000',
+    'mod other: print: GOLDBANK|1|Nugget 30|50.0000', 'mod goldwaesche: print: GOLDBANK|1|Bonanza 450|999.0000',
+    'mod goldwaesche: print: GOLDBANK|2|Nugget 30|4.0000', 'mod goldwaesche: toast: GOLDBANK|1|Nugget 30|4.0000'), $Utf8)
+try {
+    $before = [Threading.Thread]::CurrentThread.CurrentCulture
+    [Threading.Thread]::CurrentThread.CurrentCulture = 'de-DE'          # a comma for decimals must not matter
+    Check 'finds the profile' (@(Get-GoldProfiles $root).Count -eq 1)
+    Check 'a missing root gives none' (@(Get-GoldProfiles (Join-Path $root 'none')).Count -eq 0)
+    $r = @(Get-Receipts $p)
+    Check 'two equal receipts are two; foreign mods, other formats and oversized ones are not' ($r.Count -eq 2)
+    Check 'refuses while the game runs' ((Fails { Invoke-Payout $p $r $yes }) -eq 'GAME_RUNNING')
+    Check 'and wrote nothing' ([IO.File]::ReadAllText($owned, $Utf8) -ceq $start)
+    $x = Invoke-Payout $p $r $no
+    Check 'pays 8 oz at 1000' ($x.Sum -eq 8000 -and (Read-Account $p).Credits -eq 6765.50)
+    Check 'changes only the credits line' ([IO.File]::ReadAllText($owned, $Utf8) -ceq $start.Replace('-1234.50', '6765.50'))
+    Check 'backup is the old file' ([IO.File]::ReadAllText($x.Backup, $Utf8) -ceq $start)
+    Check 'nothing is paid twice' ((Fails { Invoke-Payout $p $r $no }) -eq 'NOTHING_OPEN' -and (Read-Account $p).Credits -eq 6765.50)
+    [IO.File]::AppendAllText($log, "mod goldwaesche: print: GOLDBANK|1|Klondike 125|0.3333`n", $Utf8)
+    $l = Read-Ledger $p; $l.Price = 150; Save-Ledger $l
+    $x = Invoke-Payout $p (Get-Open $p (Read-Ledger $p)) $no
+    Check 'a later receipt pays at the new price, rounded to cents' ($x.Sum -eq 50 -and $x.Count -eq 1 -and $x.Number -eq 2)
+    [IO.File]::WriteAllText($owned, "start = 1`n", $Utf8)
+    [IO.File]::AppendAllText($log, "mod goldwaesche: print: GOLDBANK|1|Nugget 30|1.0000`n", $Utf8)
+    Check 'an account file without the line is refused' ((Fails { Invoke-Payout $p (Get-Open $p (Read-Ledger $p)) $no }) -eq 'ACCOUNT_FORMAT')
+    [IO.File]::WriteAllText($owned, $start, $Utf8)
+    $lock = [IO.File]::Open((Join-Path $p 'goldbank\ledger.json'), 'Open', 'Read', 'Read')
+    $open = Get-Open $p (Read-Ledger $p)
+    $msg = Fails { Invoke-Payout $p $open $no }
+    $lock.Dispose()
+    Check 'ledger not writable: the account goes back' ($msg -ne '' -and [IO.File]::ReadAllText($owned, $Utf8) -ceq $start)
+    [IO.File]::WriteAllText((Join-Path $p 'goldbank\ledger.json'), '{ broken', $Utf8)
+    Check 'a damaged ledger stops everything' ((Fails { Invoke-Payout $p $open $no }) -eq 'LEDGER_DAMAGED')
+} finally {
+    [Threading.Thread]::CurrentThread.CurrentCulture = $before
+    Remove-Item -LiteralPath $root -Recurse -Force
+}
+if ($script:bad) { "$($script:bad) failed"; exit 1 } else { 'all passed' }
