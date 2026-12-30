@@ -45,6 +45,7 @@
     <Canvas x:Name="Title"/>
     <TextBlock x:Name="Sub" Canvas.Left="58" Canvas.Top="164" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Bark}"><TextBlock.RenderTransform><RotateTransform Angle="-2.6"/></TextBlock.RenderTransform></TextBlock>
 
+    <Canvas x:Name="Desk">
     <Canvas x:Name="Bars" Canvas.Left="56" Canvas.Top="214"/>
     <StackPanel Canvas.Left="60" Canvas.Top="372" Width="250">
       <TextBlock x:Name="LAccount" FontSize="17" Foreground="{StaticResource Dust}"/>
@@ -81,11 +82,13 @@
             <TextBlock x:Name="Empty" FontSize="18" LineHeight="26" TextWrapping="Wrap" Foreground="#6B4C33" Margin="0,6,0,0"/></Grid>
         </DockPanel>
       </Grid>
-      <Border x:Name="Stamp" Visibility="Collapsed" BorderBrush="#B3331E" BorderThickness="6" Padding="18,2,18,6" Canvas.Left="70" Canvas.Top="272" RenderTransformOrigin="0.5,0.5" Opacity="0.9">
+      <Border x:Name="Stamp" Visibility="Collapsed" BorderBrush="#B3331E" BorderThickness="6" Padding="18,2,18,6" Canvas.Left="70" Canvas.Top="294" RenderTransformOrigin="0.5,0.5" Opacity="0.9">
         <Border.RenderTransform><TransformGroup><ScaleTransform/><RotateTransform Angle="-14"/></TransformGroup></Border.RenderTransform>
         <TextBlock x:Name="StampText" FontSize="50" FontWeight="Bold" Foreground="#B3331E"/>
       </Border>
     </Canvas>
+    </Canvas>
+    <Canvas x:Name="SceneAt" Width="1000" Height="680" Visibility="Collapsed"/>
     <Button x:Name="Min" Style="{StaticResource Small}" Canvas.Left="876" Canvas.Top="78" Width="30" Height="30" Content="&#x2013;"/>
     <Button x:Name="Close" Style="{StaticResource Small}" Canvas.Left="914" Canvas.Top="77" Width="30" Height="30" Content="&#xD7;"/>
   </Canvas>

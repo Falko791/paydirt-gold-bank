@@ -37,11 +37,13 @@ function Read-Account([string]$Profile) {
     }
 }
 
-# Receipts, oldest first. A receipt's id is its log's name and its number in that log.
+# Receipts, oldest first. A receipt's id is its log's name and its number in that log. Two forms:
+#   GOLDBANK|1|plant|ounces            and            GOLDBANK|2|plant|ounces|m3 washed since the rinse before
+# M3 is 0 where the plant did not know it.
 function Get-Receipts([string]$Profile) {
     $dir = Join-Path $Profile 'log'
     if (-not (Test-Path -LiteralPath $dir)) { return @() }
-    $rx = New-Object regex('^mod goldwaesche: print: GOLDBANK\|1\|([^|]{1,40})\|(\d{1,3}\.\d{4})\s*$')
+    $rx = New-Object regex('^mod goldwaesche: print: GOLDBANK\|(?:1\|([^|]{1,40})\|(\d{1,3}\.\d{4})|2\|([^|]{1,40})\|(\d{1,3}\.\d{4})\|(\d{1,5}\.\d{2}))\s*$')
     $list = New-Object Collections.ArrayList
     foreach ($log in (Get-ChildItem -LiteralPath $dir -Filter 'run.*.log' | Sort-Object Name)) {
         $n = 0
@@ -53,9 +55,11 @@ function Get-Receipts([string]$Profile) {
                 $m = $rx.Match($line)
                 if (-not $m.Success) { continue }
                 $n++
-                $oz = [double]::Parse($m.Groups[2].Value, $script:Inv)
+                $g = $(if ($m.Groups[1].Success) { 1 } else { 3 })
+                $oz = [double]::Parse($m.Groups[$g + 1].Value, $script:Inv)
+                $m3 = $(if ($g -eq 3) { [double]::Parse($m.Groups[5].Value, $script:Inv) } else { 0.0 })
                 if ($oz -le 0 -or $oz -gt $script:MaxOz) { continue }
-                [void]$list.Add([pscustomobject]@{ Id = "$($log.Name)#$n"; Plant = $m.Groups[1].Value; Oz = $oz; When = $log.LastWriteTime })
+                [void]$list.Add([pscustomobject]@{ Id = "$($log.Name)#$n"; Plant = $m.Groups[$g].Value; Oz = $oz; M3 = $m3; When = $log.LastWriteTime })
             }
         } finally { $reader.Dispose() }
     }
@@ -97,6 +101,14 @@ function Get-Open([string]$Profile, $Ledger) {
 }
 
 function Get-Worth($Receipt, [int]$Price) { [Math]::Round([decimal]$Receipt.Oz * $Price, 2) }
+
+# What was washed: ounces, the m3 of paydirt they came from and the average, ounces per 100 m3. The average leaves out
+# receipts without m3 and is $null where none has any.
+function Get-Yield($Receipts) {
+    $oz = 0.0; $m3 = 0.0; $known = 0.0
+    foreach ($r in $Receipts) { $oz += $r.Oz; if ($r.M3 -gt 0) { $m3 += $r.M3; $known += $r.Oz } }
+    [pscustomobject]@{ Oz = $oz; M3 = $m3; Per100 = $(if ($m3 -gt 0) { $known / $m3 * 100 } else { $null }) }
+}
 
 # Pays the given receipts: backup, account line, check, ledger. If the ledger cannot be written, the account goes back.
 function Invoke-Payout([string]$Profile, $Receipts, [scriptblock]$GameRunning = { Test-GameRunning }) {

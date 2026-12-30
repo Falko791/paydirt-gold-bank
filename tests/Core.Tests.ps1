@@ -17,7 +17,7 @@ $log = Join-Path $p 'log\run.20270101-120000.1.log'
 [IO.File]::WriteAllLines($log, [string[]]@(
     'Dirt Town', 'mod goldwaesche: print: GOLDBANK|1|Nugget 30|4.0000', 'mod goldwaesche: print: GOLDBANK|1|Nugget 30|4.0000',
     'mod other: print: GOLDBANK|1|Nugget 30|50.0000', 'mod goldwaesche: print: GOLDBANK|1|Bonanza 450|999.0000',
-    'mod goldwaesche: print: GOLDBANK|2|Nugget 30|4.0000', 'mod goldwaesche: toast: GOLDBANK|1|Nugget 30|4.0000'), $Utf8)
+    'mod goldwaesche: print: GOLDBANK|2|Nugget 30|4.0000', 'mod goldwaesche: print: GOLDBANK|3|Nugget 30|4.0000|1.00', 'mod goldwaesche: toast: GOLDBANK|1|Nugget 30|4.0000'), $Utf8)
 try {
     $before = [Threading.Thread]::CurrentThread.CurrentCulture
     [Threading.Thread]::CurrentThread.CurrentCulture = 'de-DE'          # a comma for decimals must not matter
@@ -32,9 +32,14 @@ try {
     Check 'changes only the credits line' ([IO.File]::ReadAllText($owned, $Utf8) -ceq $start.Replace('-1234.50', '6765.50'))
     Check 'backup is the old file' ([IO.File]::ReadAllText($x.Backup, $Utf8) -ceq $start)
     Check 'nothing is paid twice' ((Fails { Invoke-Payout $p $r $no }) -eq 'NOTHING_OPEN' -and (Read-Account $p).Credits -eq 6765.50)
-    [IO.File]::AppendAllText($log, "mod goldwaesche: print: GOLDBANK|1|Klondike 125|0.3333`n", $Utf8)
+    [IO.File]::AppendAllText($log, "mod goldwaesche: print: GOLDBANK|2|Klondike 125|0.3333|2.50`n", $Utf8)
+    $y = Get-Yield $r
+    Check 'old receipts have no average' ($y.Oz -eq 8 -and $y.M3 -eq 0 -and $null -eq $y.Per100)
     $l = Read-Ledger $p; $l.Price = 150; Save-Ledger $l
-    $x = Invoke-Payout $p (Get-Open $p (Read-Ledger $p)) $no
+    $o = Get-Open $p (Read-Ledger $p)
+    Check 'a new receipt has its m3; the average is oz per 100 m3' ($o[0].Plant -eq 'Klondike 125' -and $o[0].M3 -eq 2.5 -and [Math]::Abs((Get-Yield $o).Per100 - 13.332) -lt 1e-9)
+    Check 'receipts without m3 stay out of the average' ([Math]::Abs((Get-Yield (@($o) + @($r))).Per100 - 13.332) -lt 1e-9)
+    $x = Invoke-Payout $p $o $no
     Check 'a later receipt pays at the new price, rounded to cents' ($x.Sum -eq 50 -and $x.Count -eq 1 -and $x.Number -eq 2)
     [IO.File]::WriteAllText($owned, "start = 1`n", $Utf8)
     [IO.File]::AppendAllText($log, "mod goldwaesche: print: GOLDBANK|1|Nugget 30|1.0000`n", $Utf8)

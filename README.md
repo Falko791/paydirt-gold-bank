@@ -4,7 +4,11 @@ Turns the gold you wash with the **Paydirt** mod for Dirt Town into money on you
 
 ![The Gold Bank with gold waiting](docs/gold-bank.png)
 
+![The wash-up: mats rinsed, sand shaken off the gold, the jar fills](docs/wash-up.gif)
+
 Mods in Dirt Town cannot pay out money. So the wash plants of the Paydirt mod write a receipt into the game's own log each time you rinse a mat. The Gold Bank reads those receipts after you play and adds their worth to your account.
+
+When you cash in, you watch the clean-up: the mats are rinsed, the shaker table parts the sand from the gold and the jar fills. At the end it tells you how many ounces you got, how many m³ of paydirt you washed since the last clean-up and what the ground averaged in ounces per 100 m³. A click skips it.
 
 It is optional. The mod works without it, you just count ounces instead of cash.
 
@@ -21,7 +25,7 @@ An ounce pays $1,000. You can change that in the window, from $50 to $10,000.
 
 ## What it does to your files
 
-There is no .exe and no .dll here, only scripts you can read. Everything that touches a file is in [src/Core.ps1](src/Core.ps1).
+There is no .exe and no .dll here, only scripts you can read. Everything that touches a file is in [src/Core.ps1](src/Core.ps1). The animation is in [src/Scene.cs](src/Scene.cs), which Windows compiles in your temp folder when the window opens. If that is not allowed on your PC, you only miss the animation.
 
 | | Where, below `%APPDATA%\Dirt Town\<your number>` |
 |---|---|
@@ -40,6 +44,7 @@ To undo a payout, close the game and copy the newest file from `goldbank\backups
 ## Good to know
 
 - **Multiplayer:** the receipt lands in the log of the player who rinses the mat, so that player gets the money.
+- **The average** needs mod version 8 or newer. Receipts from version 7 still pay, but do not say how much was washed.
 - **Old saves:** if you rinse, reload an older save and rinse again, both receipts count.
 - **Wait too long and it is gone:** the game deletes old logs after a while, and unpaid receipts go with them.
 - **Steam Cloud:** if Steam asks which files to keep after a payout, choose the ones on this computer.
@@ -55,7 +60,7 @@ They run on a made-up profile in the temp folder, never on yours.
 
 ## Kurz auf Deutsch
 
-Die Gold Bank macht aus dem Gold des Paydirt-Mods Geld auf deinem Dirt-Town-Konto. ZIP herunterladen und entpacken, spielen, Matte spülen, **Dirt Town schließen**, dann `Gold Bank.cmd` doppelklicken und auszahlen. Geändert wird nur die Zeile `credits` in `player\owned.toml`, und vorher wird eine Sicherung angelegt.
+Die Gold Bank macht aus dem Gold des Paydirt-Mods Geld auf deinem Dirt-Town-Konto. ZIP herunterladen und entpacken, spielen, Matte spülen, **Dirt Town schließen**, dann `Gold Bank.cmd` doppelklicken und auszahlen. Am Ende steht, wie viele Unzen es waren, wie viel m³ Paydirt seit der letzten Waschung durchliefen und der Schnitt je 100 m³. Geändert wird nur die Zeile `credits` in `player\owned.toml`, und vorher wird eine Sicherung angelegt.
 
 ---
 
