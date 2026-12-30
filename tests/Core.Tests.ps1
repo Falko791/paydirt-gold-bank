@@ -17,7 +17,7 @@ $log = Join-Path $p 'log\run.20270101-120000.1.log'
 [IO.File]::WriteAllLines($log, [string[]]@(
     'Dirt Town', 'mod goldwaesche: print: GOLDBANK|1|Nugget 30|4.0000', 'mod goldwaesche: print: GOLDBANK|1|Nugget 30|4.0000',
     'mod other: print: GOLDBANK|1|Nugget 30|50.0000', 'mod goldwaesche: print: GOLDBANK|1|Bonanza 450|999.0000',
-    'mod goldwaesche: print: GOLDBANK|2|Nugget 30|4.0000', 'mod goldwaesche: print: GOLDBANK|3|Nugget 30|4.0000|1.00', 'mod goldwaesche: toast: GOLDBANK|1|Nugget 30|4.0000'), $Utf8)
+    'mod goldwaesche: print: GOLDBANK|2|Nugget 30|4.0000', 'mod goldwaesche: print: GOLDBANK|4|Nugget 30|4.0000|1.00', 'mod goldwaesche: toast: GOLDBANK|1|Nugget 30|4.0000'), $Utf8)
 try {
     $before = [Threading.Thread]::CurrentThread.CurrentCulture
     [Threading.Thread]::CurrentThread.CurrentCulture = 'de-DE'          # a comma for decimals must not matter
@@ -41,6 +41,29 @@ try {
     Check 'receipts without m3 stay out of the average' ([Math]::Abs((Get-Yield (@($o) + @($r))).Per100 - 13.332) -lt 1e-9)
     $x = Invoke-Payout $p $o $no
     Check 'a later receipt pays at the new price, rounded to cents' ($x.Sum -eq 50 -and $x.Count -eq 1 -and $x.Number -eq 2)
+
+    # the operations book
+    $lb = Join-Path $p 'player\logbook.toml'
+    function Hours($d, $k) { [IO.File]::WriteAllText($lb, "# x`n`n[dozer]`nhours = $d`ntonnes = 12.5`nrecoveries = 0`n`n[komatsu_pc7000]`nhours = $k`ntonnes = 90.0000`nrecoveries = 1`n", $Utf8) }
+    $l = Read-Ledger $p
+    Check 'totals are kept over payouts' ([Math]::Abs($l.Plants['Nugget 30'].Oz - 8) -lt 1e-9 -and $l.Plants['Klondike 125'].M3 -eq 2.5 -and $l.Plants['Nugget 30'].Money -eq 8000)
+    $l.Base = $null; Hours '2.000000' '1.500000'
+    Check 'the book starts at the hours of today' ((Update-Book $p $l) -and $l.Base['dozer'] -eq 2 -and $l.Since -match '^\d{4}-\d\d-\d\d$')
+    Save-Ledger $l
+    Hours '3.500000' '1.750000'
+    [IO.File]::AppendAllText($log, "mod goldwaesche: print: GOLDBANK|3|Nugget 30|60|1`nmod goldwaesche: print: GOLDBANK|3|Nugget 30|60|2`nmod goldwaesche: print: GOLDBANK|2|Nugget 30|2.0000|20.00`n", $Utf8)
+    $l = Read-Ledger $p; [void](Update-Book $p $l); Save-Ledger $l
+    $l = Read-Ledger $p
+    Check 'run minutes count once' ($l.Plants['Nugget 30'].Seconds -eq 120 -and -not (Update-Book $p $l) -and $l.Plants['Nugget 30'].Seconds -eq 120)
+    $l.Rates['Nugget 30'] = 3000; $l.Rates['komatsu_pc7000'] = 1000; $l.Price = 1000
+    $b = Get-Book $p $l (Get-Open $p $l)
+    $k = $b.Rows | Where-Object Id -eq 'komatsu_pc7000'
+    Check 'other mods: hours since the start, all hours, tonnes, name' ($k.Hours -eq 0.25 -and $k.AllHours -eq 1.75 -and $k.Tonnes -eq 90 -and $k.Name -ceq 'Komatsu PC7000')
+    Check 'costs: 100 plant + 600 dozer + 250 Komatsu' ($b.Cost -eq 950)
+    Check 'mined includes what is not paid yet; profit is income less costs' ([Math]::Abs($b.Oz - 10.3333) -lt 1e-9 -and $b.Income -eq 10050 -and $b.Profit -eq 9100)
+    Check 'plants come first' ($b.Rows[0].Plant)
+    [void](Invoke-Payout $p (Get-Open $p $l) $no)
+
     [IO.File]::WriteAllText($owned, "start = 1`n", $Utf8)
     [IO.File]::AppendAllText($log, "mod goldwaesche: print: GOLDBANK|1|Nugget 30|1.0000`n", $Utf8)
     Check 'an account file without the line is refused' ((Fails { Invoke-Payout $p (Get-Open $p (Read-Ledger $p)) $no }) -eq 'ACCOUNT_FORMAT')

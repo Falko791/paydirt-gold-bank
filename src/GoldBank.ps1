@@ -4,6 +4,7 @@ param(
     [ValidateSet('', 'en', 'de')][string]$Lang = '',
     [string]$Picture = '',                                  # write a picture of the window to this file and quit
     [switch]$PayFirst,                                      # with -Picture: pay before the picture is taken
+    [switch]$ShowBook,                                      # with -Picture: the operations book
     [double]$At = 0                                         # with -Picture: the wash-up scene at this second
 )
 $ErrorActionPreference = 'Stop'
@@ -21,6 +22,9 @@ $T = @{
         LEDGER_DAMAGED = 'The ledger (goldbank\ledger.json) cannot be read. Nothing was changed, so nothing is paid twice.'
         gold = 'You washed out'; paydirt = 'Paydirt since the last wash-up'; average = 'Average per 100 m3'; added = 'Added to your account'
         nom3 = 'These receipts do not say how much paydirt was washed. New ones do.'; step1 = 'Rinse the mats'; step2 = 'Shake out the sand'; step3 = 'Fill the jar'; skip = 'Click to skip'; next = 'Click to go on'; per = '{0} oz per 100 m3'
+        book = 'Operations book'; back = 'Back'; mined = 'Mined in total'; from = 'from {0} m3, {1} oz per 100 m3'; income = 'Gold sold and waiting'; cost = 'Running costs'; profit = 'Profit'
+        note = 'Since {0}. Costs are worked out here, nothing is taken from your account.'; hname = 'Plant or machine'; hhours = 'Hours'; hrate = 'Per hour'; hcost = 'Cost'
+        allhours = '{0} h total'; moved = '{0} t'; cheaper = '{0}: lower hourly rate'; dearer = '{0}: higher hourly rate'; nomachines = 'Nothing has run yet.'
         other = 'That did not work, nothing was changed: {0}'; close = 'Close'; min = 'Minimize'; less = 'Lower price'; more = 'Higher price' }
     de = @{ sub = "F$([char]0xFC)r den Paydirt-Mod"; account = 'Dein Konto'; price = 'Preis je Unze'; cash = '{0} auszahlen'; none = 'Kein Gold zum Auszahlen'
         docket = 'Goldzettel'; no = 'Nr. {0}'; total = 'Summe'; oz = '{0} oz'; paid = 'BEZAHLT'
@@ -31,6 +35,9 @@ $T = @{
         LEDGER_DAMAGED = "Das Kassenbuch (goldbank\ledger.json) ist nicht lesbar. Nichts wurde ge$([char]0xE4)ndert, damit nichts doppelt gezahlt wird."
         gold = 'Ausgewaschen'; paydirt = 'Paydirt seit letzter Waschung'; average = 'Schnitt je 100 m3'; added = 'Auf dein Konto gebucht'
         nom3 = "Auf diesen Quittungen steht noch keine Menge. Auf neuen schon."; step1 = "Matten sp$([char]0xFC)len"; step2 = 'Sand abtrennen'; step3 = "Glas f$([char]0xFC)llen"; skip = "Klick: $([char]0xDC)berspringen"; next = 'Klick: weiter'; per = '{0} oz je 100 m3'
+        book = 'Betriebsbuch'; back = "Zur$([char]0xFC)ck"; mined = "Insgesamt gef$([char]0xF6)rdert"; from = 'aus {0} m3, {1} oz je 100 m3'; income = 'Goldwert'; cost = 'Betriebskosten'; profit = 'Gewinn'
+        note = "Seit {0}. Die Kosten werden nur ausgerechnet, vom Konto geht nichts ab."; hname = 'Anlage oder Maschine'; hhours = 'Stunden'; hrate = 'Je Stunde'; hcost = 'Kosten'
+        allhours = '{0} h gesamt'; moved = '{0} t'; cheaper = '{0}: Stundensatz senken'; dearer = "{0}: Stundensatz erh$([char]0xF6)hen"; nomachines = 'Noch nichts gelaufen.'
         other = "Das hat nicht geklappt, nichts wurde ge$([char]0xE4)ndert: {0}"; close = "Schlie$([char]0xDF)en"; min = 'Minimieren'; less = 'Preis senken'; more = "Preis erh$([char]0xF6)hen" }
 }[$Lang]
 foreach ($k in @($T.Keys)) { $T[$k] = $T[$k].Replace('m3', "m$([char]0xB3)") }
@@ -42,7 +49,7 @@ function Money([decimal]$v) {
 
 $w = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader ([xml][IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Window.xaml')))))
 $ui = @{}
-foreach ($n in 'Stage', 'Title', 'Sub', 'Bars', 'LAccount', 'Account', 'LPrice', 'Less', 'Price', 'More', 'Cash', 'Status', 'Desk', 'SceneAt', 'PaperShade', 'Paper', 'No', 'Docket', 'LTotal', 'Total', 'Rows', 'Empty', 'Stamp', 'StampText', 'Min', 'Close') { $ui[$n] = $w.FindName($n) }
+foreach ($n in 'Stage', 'Title', 'Sub', 'Bars', 'LAccount', 'Account', 'LPrice', 'Less', 'Price', 'More', 'Cash', 'Status', 'Desk', 'SceneAt', 'Turn', 'Book', 'LMined', 'Mined', 'MinedFrom', 'Income', 'LIncome', 'Cost', 'LCost', 'LProfit', 'Profit', 'Note', 'HName', 'HHours', 'HRate', 'HCost', 'BookScroll', 'BookRows', 'PaperShade', 'Paper', 'No', 'Docket', 'LTotal', 'Total', 'Rows', 'Empty', 'Stamp', 'StampText', 'Min', 'Close') { $ui[$n] = $w.FindName($n) }
 $conv = New-Object Windows.Media.BrushConverter
 function Brush($hex) { $conv.ConvertFromString($hex) }
 function Shape($canvas, $data, $fill, $x, $y, $stroke = $null, $width = 0) {
@@ -128,22 +135,86 @@ function Show-Rows($receipts, $price) {
     }
 }
 
-$state = @{ Profile = $null; Open = @(); Price = $DefaultPrice; Last = $null; LastRows = @(); LastPrice = 0; Hold = $false }
+$state = @{ Profile = $null; Open = @(); Price = $DefaultPrice; Last = $null; LastRows = @(); LastPrice = 0; Book = $false; BookLook = '-' }
 function Say([string]$text, [string]$color = '#F4E6CC') { $ui.Status.Text = $text; $ui.Status.Foreground = Brush $color }
 function Explain($err) { $k = $err.Exception.Message; if ($k -eq 'GAME_RUNNING') { $T.running } elseif ($k -ceq 'ACCOUNT_FORMAT' -or $k -ceq 'LEDGER_DAMAGED') { $T[$k] } else { $T.other -f $k } }
+
+# ---------------------------------------------------------------- the operations book
+function Add-Text($grid, [int]$column, [string]$text, [double]$size, [string]$color, [string]$align = 'Left', [bool]$bold = $false) {
+    $b = New-Object Windows.Controls.TextBlock
+    $b.Text = $text; $b.FontSize = $size; $b.Foreground = Brush $color; $b.TextAlignment = $align; $b.VerticalAlignment = 'Center'; $b.TextTrimming = 'CharacterEllipsis'
+    if ($bold) { $b.FontWeight = 'Bold' }
+    [Windows.Controls.Grid]::SetColumn($b, $column); [void]$grid.Children.Add($b); $b
+}
+function Add-RateButton($panel, $row, [string]$sign, [int]$way) {
+    $b = New-Object Windows.Controls.Button
+    $b.Style = $w.FindResource('Small'); $b.Width = 25; $b.Height = 25; $b.FontSize = 16; $b.Content = $sign; $b.Tag = @($row.Id, $row.Rate, $way)
+    [Windows.Automation.AutomationProperties]::SetName($b, ($(if ($way -lt 0) { $T.cheaper } else { $T.dearer }) -f $row.Name))
+    $b.Add_Click({ Set-Rate $this.Tag[0] $this.Tag[1] $this.Tag[2] })
+    [void]$panel.Children.Add($b)
+}
+function Show-Book($ledger) {
+    $book = Get-Book $state.Profile $ledger $state.Open
+    $look = ($book.Rows | ForEach-Object { "$($_.Id) $($_.Hours) $($_.Rate) $($_.Oz)" }) -join ';'
+    $ui.Mined.Text = $T.oz -f $book.Oz.ToString('N2', $Cult)
+    $ui.Mined.FontSize = $(if ($ui.Mined.Text.Length -gt 11) { 38 } else { 50 })
+    $ui.MinedFrom.Text = $(if ($null -ne $book.Per100) { $T.from -f $book.M3.ToString('N0', $Cult), $book.Per100.ToString('N1', $Cult) } else { '' })
+    $ui.Income.Text = Money $book.Income; $ui.Cost.Text = Money (-$book.Cost); $ui.Profit.Text = Money $book.Profit
+    $ui.Profit.Foreground = Brush $(if ($book.Profit -lt 0) { '#F08A5D' } else { '#F4E6CC' })
+    $ui.Note.Text = $T.note -f $(try { [DateTime]::ParseExact($book.Since, 'yyyy-MM-dd', $Inv).ToString('d', $Cult) } catch { $book.Since })
+    if ($look -eq $state.BookLook) { return }
+    $state.BookLook = $look
+    $ui.BookRows.Children.Clear()
+    if ($book.Rows.Count -eq 0) { $e = New-Object Windows.Controls.TextBlock; $e.Text = $T.nomachines; $e.FontSize = 18; $e.Foreground = Brush '#6B4C33'; $e.Margin = '0,10,0,0'; [void]$ui.BookRows.Children.Add($e) }
+    foreach ($row in $book.Rows) {
+        $ran = $row.Hours -gt 0
+        $ink = $(if ($ran) { '#2B1A10' } else { '#7A5F47' })
+        $g = New-Object Windows.Controls.Grid; $g.Margin = '0,5,0,5'
+        foreach ($width in 0, 82, 138, 92) { $c = New-Object Windows.Controls.ColumnDefinition; if ($width) { $c.Width = New-Object Windows.GridLength($width) }; [void]$g.ColumnDefinitions.Add($c) }
+        $s = New-Object Windows.Controls.StackPanel; [void]$g.Children.Add($s)
+        $a = New-Object Windows.Controls.TextBlock; $a.Text = $row.Name; $a.FontSize = 17; $a.Foreground = Brush $ink; $a.TextTrimming = 'CharacterEllipsis'; if ($row.Plant) { $a.FontWeight = 'Bold' }
+        $more = $(if ($row.Plant) { $T.oz -f $row.Oz.ToString('N2', $Cult) } else {
+            @($(if ($row.AllHours - $row.Hours -gt 0.005) { $T.allhours -f $row.AllHours.ToString('N1', $Cult) }), $(if ($row.Tonnes -ge 1) { $T.moved -f $row.Tonnes.ToString('N0', $Cult) }) | Where-Object { $_ }) -join ', ' })
+        [void]$s.Children.Add($a)
+        if ($more) { $b = New-Object Windows.Controls.TextBlock; $b.Text = $more; $b.FontSize = 14; $b.Foreground = Brush '#6B4C33'; [void]$s.Children.Add($b) }
+        [void](Add-Text $g 1 $row.Hours.ToString('N2', $Cult) 17 $ink 'Right')
+        $q = New-Object Windows.Controls.StackPanel; $q.Orientation = 'Horizontal'; $q.HorizontalAlignment = 'Right'; $q.VerticalAlignment = 'Center'; [Windows.Controls.Grid]::SetColumn($q, 2); [void]$g.Children.Add($q)
+        Add-RateButton $q $row ([string][char]0x2212) -1
+        $m = New-Object Windows.Controls.TextBlock; $m.Text = Money $row.Rate; $m.Width = 70; $m.FontSize = 16; $m.TextAlignment = 'Center'; $m.VerticalAlignment = 'Center'; $m.Foreground = Brush $ink; [void]$q.Children.Add($m)
+        Add-RateButton $q $row '+' 1
+        [void](Add-Text $g 3 (Money $row.Cost) 17 $ink 'Right' $ran)
+        [void]$ui.BookRows.Children.Add($g)
+        $line = New-Object Windows.Shapes.Rectangle; $line.Height = 1; $line.Fill = Brush '#D9C39B'; [void]$ui.BookRows.Children.Add($line)
+    }
+}
+function Set-Rate([string]$id, [int]$rate, [int]$way) {
+    $step = $(if ($rate -lt 100 -or ($rate -eq 100 -and $way -lt 0)) { 10 } elseif ($rate -lt 1000 -or ($rate -eq 1000 -and $way -lt 0)) { 50 } else { 250 })
+    try {
+        $l = Read-Ledger $state.Profile
+        $l.Rates[$id] = [int][Math]::Min($MaxRate, [Math]::Max(0, $rate + $way * $step)); Save-Ledger $l; Update-Window
+    } catch { Say (Explain $_) '#F08A5D' }
+}
+function Switch-Page([bool]$open) {
+    $state.Book = $open
+    $ui.Book.Visibility = $(if ($open) { 'Visible' } else { 'Collapsed' }); $ui.Desk.Visibility = $(if ($open) { 'Collapsed' } else { 'Visible' })
+    $ui.Turn.Content = $(if ($open) { $T.back } else { $T.book })
+}
 
 function Update-Window {
     try {
         $state.Profile = @(Get-GoldProfiles $Root)[0]
         if (-not $state.Profile) {
             $ui.Account.Text = [string][char]0x2013; $ui.Price.Text = Money $state.Price; $ui.Total.Text = Money 0; $ui.No.Text = ''
-            $ui.Empty.Text = $T.noprofile; $ui.Cash.Content = $T.none; $ui.Cash.IsEnabled = $false; Show-Bars 0; Say ''; return
+            $ui.Turn.Visibility = 'Hidden'; $ui.Empty.Text = $T.noprofile; $ui.Cash.Content = $T.none; $ui.Cash.IsEnabled = $false; Show-Bars 0; Say ''; return
         }
         $ledger = Read-Ledger $state.Profile
         $state.Price = $ledger.Price
         $state.Open = @(Get-Open $state.Profile $ledger)
         $credits = (Read-Account $state.Profile).Credits
         $running = Test-GameRunning
+        if ((Update-Book $state.Profile $ledger) -and -not $running) { Save-Ledger $ledger }
+        $ui.Turn.Visibility = $(if ($ui.SceneAt.Visibility -eq 'Visible') { 'Hidden' } else { 'Visible' })
+        Show-Book $ledger
         $oz = 0.0; $sum = [decimal]0; foreach ($r in $state.Open) { $oz += $r.Oz; $sum += Get-Worth $r $state.Price }
         $ui.Account.Text = Money $credits
         $ui.Account.Foreground = Brush $(if ($credits -lt 0) { '#F08A5D' } else { '#F4E6CC' })
@@ -187,7 +258,7 @@ function Show-Scene($done, $receipts) {
     $y = Get-Yield $receipts
     $scene.Oz = $y.Oz; $scene.M3 = $y.M3; $scene.Per100 = $(if ($null -ne $y.Per100) { $y.Per100 } else { -1 })
     $scene.Money = Money $done.Sum; $scene.Hint = $T.skip
-    $ui.Desk.Visibility = 'Collapsed'; $ui.SceneAt.Visibility = 'Visible'
+    $ui.Desk.Visibility = 'Collapsed'; $ui.Turn.Visibility = 'Hidden'; $ui.SceneAt.Visibility = 'Visible'
     $scene.Restart()
     if ($Picture) { return }
     if ([Windows.SystemParameters]::ClientAreaAnimation) { $clock.Restart(); [Windows.Media.CompositionTarget]::add_Rendering($onFrame) } else { $scene.SkipToResult() }
@@ -195,7 +266,7 @@ function Show-Scene($done, $receipts) {
 function Step-Scene {
     if (-not $scene.AtResult) { $scene.SkipToResult(); return }
     [Windows.Media.CompositionTarget]::remove_Rendering($onFrame)
-    $ui.SceneAt.Visibility = 'Collapsed'; $ui.Desk.Visibility = 'Visible'
+    $ui.SceneAt.Visibility = 'Collapsed'; $ui.Desk.Visibility = 'Visible'; $ui.Turn.Visibility = 'Visible'
     Show-Stamp
 }
 function Show-Stamp {
@@ -224,20 +295,23 @@ function Set-Price([int]$step) {
 }
 
 $ui.Sub.Text = $T.sub; $ui.LAccount.Text = $T.account; $ui.LPrice.Text = $T.price; $ui.Docket.Text = $T.docket; $ui.LTotal.Text = $T.total; $ui.StampText.Text = $T.paid
+$ui.LMined.Text = $T.mined; $ui.LIncome.Text = $T.income; $ui.LCost.Text = $T.cost; $ui.LProfit.Text = $T.profit; $ui.HName.Text = $T.hname; $ui.HHours.Text = $T.hhours; $ui.HRate.Text = $T.hrate; $ui.HCost.Text = $T.hcost; $ui.Turn.Content = $T.book
 foreach ($p in @('Close', 'close'), @('Min', 'min'), @('Less', 'less'), @('More', 'more')) {
     $ui[$p[0]].ToolTip = $T[$p[1]]; [Windows.Automation.AutomationProperties]::SetName($ui[$p[0]], $T[$p[1]]) }
 $ui.Cash.Add_Click({ Start-Payout })
+$ui.Turn.Add_Click({ Switch-Page (-not $state.Book) })
 $ui.Less.Add_Click({ Set-Price -50 }); $ui.More.Add_Click({ Set-Price 50 })
 $ui.Close.Add_Click({ $w.Close() }); $ui.Min.Add_Click({ $w.WindowState = 'Minimized' })
 $w.Add_MouseLeftButtonDown({ try { $w.DragMove() } catch {} })
 $w.Add_PreviewKeyDown({
     if ($ui.SceneAt.Visibility -eq 'Visible') { if (-not $_.IsRepeat -and $_.Key -in 'Escape', 'Return', 'Space') { Step-Scene; $_.Handled = $true } }
-    elseif ($_.Key -eq 'Escape') { $w.Close() }
+    elseif ($_.Key -eq 'Escape') { if ($state.Book) { Switch-Page $false } else { $w.Close() } }
 })
 Update-Window
 
 if ($Picture) {
     if ($PayFirst) { Start-Payout }
+    if ($ShowBook) { Switch-Page $true }
     $w.ShowInTaskbar = $false; $w.Left = -4000; $w.WindowStartupLocation = 'Manual'; $w.Show(); $w.UpdateLayout()
     if ($At -gt 0) { for ($i = 0; $i -lt $At * 60; $i++) { $scene.Advance(1 / 60) } }
     $w.Dispatcher.Invoke([action] {}, 'ApplicationIdle')
