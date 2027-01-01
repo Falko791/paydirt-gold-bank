@@ -13,27 +13,27 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
 if (-not $Lang) { $Lang = $(if ((Get-UICulture).TwoLetterISOLanguageName -eq 'de') { 'de' } else { 'en' }) }
 $T = @{
-    en = @{ sub = 'For the Paydirt mod'; account = 'Your account'; price = 'Price per ounce'; cash = 'Cash in {0}'; none = 'No gold to cash in'
+    en = @{ sub = 'For The Gold Nugget mod'; account = 'Your account'; price = 'Price per ounce'; cash = 'Cash in {0}'; none = 'No gold to cash in'
         docket = 'Gold docket'; no = 'No. {0}'; total = 'Total'; oz = '{0} oz'; paid = 'PAID'
         empty = "Nothing waiting.`n`nWash gravel in Dirt Town, stop the plant and rinse the mat. Every rinse writes a receipt, and it shows up here."
         ready = 'Dirt Town is closed. Ready to pay out.'; running = 'Dirt Town is running. Close the game, then cash in.'; done = '{0} added to your account. A backup of the old file was kept.'
         noprofile = 'No Dirt Town profile found. Start the game once, then open the Gold Bank again.'
         ACCOUNT_FORMAT = 'The account file looks different from what I know. Nothing was changed. A newer Gold Bank may be needed.'
         LEDGER_DAMAGED = 'The ledger (goldbank\ledger.json) cannot be read. Nothing was changed, so nothing is paid twice.'
-        gold = 'You washed out'; paydirt = 'Paydirt since the last wash-up'; average = 'Average per 100 m3'; added = 'Added to your account'
-        nom3 = 'These receipts do not say how much paydirt was washed. New ones do.'; step1 = 'Rinse the mats'; step2 = 'Shake out the sand'; step3 = 'Fill the jar'; skip = 'Click to skip'; next = 'Click to go on'; per = '{0} oz per 100 m3'
+        gold = 'You washed out'; paydirt = 'Gravel since the last wash-up'; average = 'Average per 100 m3'; added = 'Added to your account'
+        nom3 = 'These receipts do not say how much gravel was washed. New ones do.'; step1 = 'Rinse the mats'; step2 = 'Shake out the sand'; step3 = 'Fill the jar'; skip = 'Click to skip'; next = 'Click to go on'; per = '{0} oz per 100 m3'
         book = 'Operations book'; back = 'Back'; mined = 'Mined in total'; from = 'from {0} m3, {1} oz per 100 m3'; income = 'Gold sold and waiting'; cost = 'Running costs'; profit = 'Profit'
         note = 'Since {0}. Costs come off your gold when you cash in, never off your account. Now due: {1}.'; costs = 'Running costs'; left = '{0} of costs wait for the next gold.'; split = '{0} ({1} gold less {2} costs)'; hname = 'Plant or machine'; hhours = 'Hours'; hrate = 'Per hour'; hcost = 'Cost'
         allhours = '{0} h total'; moved = '{0} t'; cheaper = '{0}: lower hourly rate'; dearer = '{0}: higher hourly rate'; nomachines = 'Nothing has run yet.'
         other = 'That did not work, nothing was changed: {0}'; close = 'Close'; min = 'Minimize'; less = 'Lower price'; more = 'Higher price' }
-    de = @{ sub = "F$([char]0xFC)r den Paydirt-Mod"; account = 'Dein Konto'; price = 'Preis je Unze'; cash = '{0} auszahlen'; none = 'Kein Gold zum Auszahlen'
+    de = @{ sub = "F$([char]0xFC)r The Gold Nugget"; account = 'Dein Konto'; price = 'Preis je Unze'; cash = '{0} auszahlen'; none = 'Kein Gold zum Auszahlen'
         docket = 'Goldzettel'; no = 'Nr. {0}'; total = 'Summe'; oz = '{0} oz'; paid = 'BEZAHLT'
         empty = "Nichts offen.`n`nWasche Kies in Dirt Town, stopp die Anlage und sp$([char]0xFC)l die Matte. Jeder Sp$([char]0xFC)lgang schreibt eine Quittung, und die erscheint hier."
         ready = 'Dirt Town ist zu. Bereit zum Auszahlen.'; running = "Dirt Town l$([char]0xE4)uft. Erst das Spiel schlie$([char]0xDF)en, dann auszahlen."; done = '{0} sind auf deinem Konto. Die alte Datei liegt als Sicherung bereit.'
         noprofile = "Kein Dirt-Town-Profil gefunden. Starte das Spiel einmal und $([char]0xF6)ffne die Gold Bank dann neu."
         ACCOUNT_FORMAT = "Die Kontodatei sieht anders aus als erwartet. Nichts wurde ge$([char]0xE4)ndert. Vielleicht braucht es eine neuere Gold Bank."
         LEDGER_DAMAGED = "Das Kassenbuch (goldbank\ledger.json) ist nicht lesbar. Nichts wurde ge$([char]0xE4)ndert, damit nichts doppelt gezahlt wird."
-        gold = 'Ausgewaschen'; paydirt = 'Paydirt seit letzter Waschung'; average = 'Schnitt je 100 m3'; added = 'Auf dein Konto gebucht'
+        gold = 'Ausgewaschen'; paydirt = 'Kies seit letzter Waschung'; average = 'Schnitt je 100 m3'; added = 'Auf dein Konto gebucht'
         nom3 = "Auf diesen Quittungen steht noch keine Menge. Auf neuen schon."; step1 = "Matten sp$([char]0xFC)len"; step2 = 'Sand abtrennen'; step3 = "Glas f$([char]0xFC)llen"; skip = "Klick: $([char]0xDC)berspringen"; next = 'Klick: weiter'; per = '{0} oz je 100 m3'
         book = 'Betriebsbuch'; back = "Zur$([char]0xFC)ck"; mined = "Insgesamt gef$([char]0xF6)rdert"; from = 'aus {0} m3, {1} oz je 100 m3'; income = 'Goldwert'; cost = 'Betriebskosten'; profit = 'Gewinn'
         note = "Seit {0}. Die Kosten gehen beim Auszahlen vom Gold ab, nie vom Konto. Jetzt offen: {1}."; costs = 'Maschinenkosten'; left = "{0} Kosten warten auf das n$([char]0xE4)chste Gold."; split = '{0} ({1} Gold minus {2} Kosten)'; hname = 'Anlage oder Maschine'; hhours = 'Stunden'; hrate = 'Je Stunde'; hcost = 'Kosten'

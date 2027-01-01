@@ -1,21 +1,21 @@
-# Paydirt Gold Bank
+# Gold Bank for The Gold Nugget
 
-Turns the gold you wash with the **Paydirt** mod for Dirt Town into money on your account.
+Turns the gold you wash with **The Gold Nugget**, a gold mining mod for Dirt Town, into money on your account.
 
 ![The Gold Bank with gold waiting](docs/gold-bank.png)
 
 ![The wash-up: mats rinsed, sand shaken off the gold, the jar fills](docs/wash-up.gif)
 
-Mods in Dirt Town cannot pay out money. So the wash plants of the Paydirt mod write a receipt into the game's own log each time you rinse a mat. The Gold Bank reads those receipts after you play and adds their worth to your account.
+Mods in Dirt Town cannot pay out money. So the wash plants of the mod write a receipt into the game's own log each time you rinse a mat. The Gold Bank reads those receipts after you play and adds their worth to your account.
 
-When you cash in, you watch the clean-up: the mats are rinsed, the shaker table parts the sand from the gold and the jar fills. At the end it tells you how many ounces you got, how many m³ of paydirt you washed since the last clean-up and what the ground averaged in ounces per 100 m³. A click skips it.
+When you cash in, you watch the clean-up: the mats are rinsed, the shaker table parts the sand from the gold and the jar fills. At the end it tells you how many ounces you got, how many m³ of gravel you washed since the last clean-up and what the ground averaged in ounces per 100 m³. A click skips it.
 
 It is optional. The mod works without it, you just count ounces instead of cash.
 
 ## How to use it
 
-1. [Download the ZIP](https://github.com/Falko791/paydirt-gold-bank/archive/refs/heads/main.zip) and unpack it anywhere.
-2. Play Dirt Town with the Paydirt mod. Wash gravel, stop the plant, rinse the mat.
+1. [Download the ZIP](https://github.com/Falko791/the-gold-nugget-gold-bank/archive/refs/heads/main.zip) and unpack it anywhere.
+2. Play Dirt Town with The Gold Nugget mod. Wash gravel, stop the plant, rinse the mat.
 3. Close Dirt Town.
 4. Double-click **Gold Bank.cmd** and press **Cash in**.
 
@@ -27,7 +27,7 @@ An ounce pays $1,000, less what your machines cost to run. You can change that i
 
 ![Everything mined, hours and running costs](docs/operations-book.png)
 
-**Operations book** keeps count over every payout: ounces, m³ of paydirt, what the gold is worth, what running everything cost and what is left as profit.
+**Operations book** keeps count over every payout: ounces, m³ of gravel, what the gold is worth, what running everything cost and what is left as profit.
 
 - **Machines:** hours and tonnes come from the game's own logbook, so machines from other mods are in it too. The game counts the time you sit in the seat with the engine running.
 - **Wash plants** have no seat. They report their running time themselves, from mod version 9.
@@ -73,7 +73,7 @@ They run on a made-up profile in the temp folder, never on yours.
 
 ## Kurz auf Deutsch
 
-Die Gold Bank macht aus dem Gold des Paydirt-Mods Geld auf deinem Dirt-Town-Konto. ZIP herunterladen und entpacken, spielen, Matte spülen, **Dirt Town schließen**, dann `Gold Bank.cmd` doppelklicken und auszahlen. Am Ende steht, wie viele Unzen es waren, wie viel m³ Paydirt seit der letzten Waschung durchliefen und der Schnitt je 100 m³. Geändert wird nur die Zeile `credits` in `player\owned.toml`, und vorher wird eine Sicherung angelegt. Im **Betriebsbuch** stehen die gesamte Förderung, die Laufzeit aller Maschinen (auch aus anderen Mods), die Betriebskosten und der Gewinn. Die Maschinenkosten gehen beim Auszahlen vom Gold ab, nie vom Konto.
+Die Gold Bank macht aus dem Gold des Mods „The Gold Nugget“ Geld auf deinem Dirt-Town-Konto. ZIP herunterladen und entpacken, spielen, Matte spülen, **Dirt Town schließen**, dann `Gold Bank.cmd` doppelklicken und auszahlen. Am Ende steht, wie viele Unzen es waren, wie viel m³ Paydirt seit der letzten Waschung durchliefen und der Schnitt je 100 m³. Geändert wird nur die Zeile `credits` in `player\owned.toml`, und vorher wird eine Sicherung angelegt. Im **Betriebsbuch** stehen die gesamte Förderung, die Laufzeit aller Maschinen (auch aus anderen Mods), die Betriebskosten und der Gewinn. Die Maschinenkosten gehen beim Auszahlen vom Gold ab, nie vom Konto.
 
 ---
 

@@ -1,6 +1,6 @@
 # Gold Bank, the part that touches files. No window code in here, so it can be read and tested on its own.
 #
-# What it reads:   <profile>\log\run.*.log        the game's own run logs, for receipt lines of the Paydirt mod
+# What it reads:   <profile>\log\run.*.log        the game's own run logs, for receipt lines of The Gold Nugget mod
 #                  <profile>\player\owned.toml    for the one line "credits = <number>"
 #                  <profile>\player\logbook.toml  the game's own logbook: hours and tonnes of every machine driven
 # What it writes:  <profile>\player\owned.toml    that one line, after a backup copy
@@ -134,7 +134,7 @@ function Get-Open([string]$Profile, $Ledger) {
 
 function Get-Worth($Receipt, [int]$Price) { [Math]::Round([decimal]$Receipt.Oz * $Price, 2) }
 
-# What was washed: ounces, the m3 of paydirt they came from and the average, ounces per 100 m3. The average leaves out
+# What was washed: ounces, the m3 of gravel they came from and the average, ounces per 100 m3. The average leaves out
 # receipts without m3 and is $null where none has any.
 function Get-Yield($Receipts) {
     $oz = 0.0; $m3 = 0.0; $known = 0.0
