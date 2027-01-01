@@ -73,7 +73,7 @@ They run on a made-up profile in the temp folder, never on yours.
 
 ## Kurz auf Deutsch
 
-Die Gold Bank macht aus dem Gold des Mods „The Gold Nugget“ Geld auf deinem Dirt-Town-Konto. ZIP herunterladen und entpacken, spielen, Matte spülen, **Dirt Town schließen**, dann `Gold Bank.cmd` doppelklicken und auszahlen. Am Ende steht, wie viele Unzen es waren, wie viel m³ Paydirt seit der letzten Waschung durchliefen und der Schnitt je 100 m³. Geändert wird nur die Zeile `credits` in `player\owned.toml`, und vorher wird eine Sicherung angelegt. Im **Betriebsbuch** stehen die gesamte Förderung, die Laufzeit aller Maschinen (auch aus anderen Mods), die Betriebskosten und der Gewinn. Die Maschinenkosten gehen beim Auszahlen vom Gold ab, nie vom Konto.
+Die Gold Bank macht aus dem Gold des Mods „The Gold Nugget“ Geld auf deinem Dirt-Town-Konto. ZIP herunterladen und entpacken, spielen, Matte spülen, **Dirt Town schließen**, dann `Gold Bank.cmd` doppelklicken und auszahlen. Am Ende steht, wie viele Unzen es waren, wie viel m³ Kies seit der letzten Waschung durchliefen und der Schnitt je 100 m³. Geändert wird nur die Zeile `credits` in `player\owned.toml`, und vorher wird eine Sicherung angelegt. Im **Betriebsbuch** stehen die gesamte Förderung, die Laufzeit aller Maschinen (auch aus anderen Mods), die Betriebskosten und der Gewinn. Die Maschinenkosten gehen beim Auszahlen vom Gold ab, nie vom Konto.
 
 ---
 
